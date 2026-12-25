@@ -233,8 +233,8 @@ ColumnLayout {
             anchors.right: parent.right
             anchors.top: parent.top
             height: 72
-            anchors.leftMargin: 22
-            anchors.rightMargin: 16
+            anchors.leftMargin: 16
+            anchors.rightMargin: 8
             spacing: root.width < 980 ? 6 : 16
 
             ColumnLayout {
@@ -246,8 +246,8 @@ ColumnLayout {
                     Layout.fillWidth: true
                     text: qsTr("Media")
                     color: Theme.text
-                    font.pixelSize: 19
-                    font.weight: Font.Medium
+                    font.pixelSize: Theme.fontTitle
+                    font.weight: Font.DemiBold
                 }
                 Label {
                     Layout.fillWidth: true
@@ -330,7 +330,12 @@ ColumnLayout {
                     else
                         mediaSearchField.forceActiveFocus()
                 }
-                background: Rectangle { radius: 20; color: parent.hovered || root.searchActive ? Theme.hoverRow : "transparent" }
+                background: Rectangle {
+                    radius: width / 2
+                    color: parent.hovered || root.searchActive ? Theme.hoverRow : "transparent"
+                    border.width: parent.visualFocus ? 2 : 0
+                    border.color: Theme.primary
+                }
                 ToolTip.visible: hovered
                 ToolTip.text: Accessible.name
             }
@@ -342,7 +347,12 @@ ColumnLayout {
                 iconSize: 20
                 Accessible.name: root.selectionActive ? qsTr("Cancel selection") : qsTr("Select items")
                 onClicked: root.selectionActive ? root.endSelection() : root.selectionActive = true
-                background: Rectangle { radius: 20; color: parent.hovered || root.selectionActive ? Theme.hoverRow : "transparent" }
+                background: Rectangle {
+                    radius: width / 2
+                    color: parent.hovered || root.selectionActive ? Theme.hoverRow : "transparent"
+                    border.width: parent.visualFocus ? 2 : 0
+                    border.color: Theme.primary
+                }
                 ToolTip.visible: hovered
                 ToolTip.text: Accessible.name
             }
@@ -355,7 +365,12 @@ ColumnLayout {
                 iconSize: 20
                 Accessible.name: qsTr("Sort and filter media")
                 onClicked: { itemMenu.close(); sortMenu.toggleUnder(sortButton) }
-                background: Rectangle { radius: 20; color: parent.hovered || sortMenu.visible ? Theme.hoverRow : "transparent" }
+                background: Rectangle {
+                    radius: width / 2
+                    color: parent.hovered || sortMenu.visible ? Theme.hoverRow : "transparent"
+                    border.width: parent.visualFocus ? 2 : 0
+                    border.color: Theme.primary
+                }
                 ToolTip.visible: hovered && !sortMenu.visible
                 ToolTip.text: Accessible.name
             }
@@ -367,7 +382,12 @@ ColumnLayout {
                 iconSize: 20
                 Accessible.name: qsTr("Close")
                 onClicked: root.closeRequested()
-                background: Rectangle { radius: 20; color: parent.hovered ? Theme.hoverRow : "transparent" }
+                background: Rectangle {
+                    radius: width / 2
+                    color: parent.hovered ? Theme.hoverRow : "transparent"
+                    border.width: parent.visualFocus ? 2 : 0
+                    border.color: Theme.primary
+                }
                 ToolTip.visible: hovered
                 ToolTip.text: Accessible.name
             }
@@ -390,8 +410,8 @@ ColumnLayout {
         color: Theme.surfaceMuted
         RowLayout {
             anchors.fill: parent
-            anchors.leftMargin: 22
-            anchors.rightMargin: 16
+            anchors.leftMargin: 16
+            anchors.rightMargin: 8
             spacing: 12
             BulkMediaActions {
                 id: libraryBulkActions
@@ -409,7 +429,12 @@ ColumnLayout {
                 iconSize: 20
                 Accessible.name: qsTr("Forward")
                 onClicked: root.forwardRequested(root.selectedItems)
-                background: Rectangle { radius: 20; color: parent.hovered ? Theme.hoverRow : "transparent" }
+                background: Rectangle {
+                    radius: width / 2
+                    color: parent.hovered ? Theme.hoverRow : "transparent"
+                    border.width: parent.visualFocus ? 2 : 0
+                    border.color: Theme.primary
+                }
                 ToolTip.visible: hovered
                 ToolTip.text: Accessible.name
             }
@@ -421,7 +446,12 @@ ColumnLayout {
                 iconSize: 20
                 Accessible.name: qsTr("Cancel selection")
                 onClicked: root.endSelection()
-                background: Rectangle { radius: 20; color: parent.hovered ? Theme.hoverRow : "transparent" }
+                background: Rectangle {
+                    radius: width / 2
+                    color: parent.hovered ? Theme.hoverRow : "transparent"
+                    border.width: parent.visualFocus ? 2 : 0
+                    border.color: Theme.primary
+                }
                 ToolTip.visible: hovered
                 ToolTip.text: Accessible.name
             }
@@ -439,8 +469,8 @@ ColumnLayout {
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.verticalCenter: parent.verticalCenter
-            anchors.leftMargin: 22
-            anchors.rightMargin: 22
+            anchors.leftMargin: 8
+            anchors.rightMargin: 8
             search: true
             placeholderText: qsTr("Search media, documents and links")
             text: root.searchText
@@ -475,15 +505,15 @@ ColumnLayout {
                 spacing: 2
                 Label {
                     text: root.largestFirst ? qsTr("Largest files") : root.dayHeading(modelData.when)
-                    color: Theme.text
-                    font.pixelSize: 15
-                    font.weight: Font.Medium
+                    color: Theme.textMuted
+                    font.pixelSize: Theme.fontSmall
+                    font.weight: Font.DemiBold
                 }
                 Label {
                     visible: !root.largestFirst
                     text: Qt.formatDate(modelData.when, "d MMMM yyyy")
                     color: Theme.textMuted
-                    font.pixelSize: 13
+                    font.pixelSize: Theme.fontSmall
                 }
             }
 
@@ -650,6 +680,8 @@ ColumnLayout {
         objectName: "mediaLibraryList"
         Layout.fillWidth: true
         Layout.fillHeight: true
+        Layout.leftMargin: 8
+        Layout.rightMargin: 8
         visible: root.activeCategory !== "media"
         clip: true
         model: root.visible && root.activeCategory !== "media" ? root.visibleItems : []
@@ -677,7 +709,10 @@ ColumnLayout {
                 }
             }
             background: Rectangle {
-                color: libraryRow.hovered || (root.selectionActive && root.isSelected(libraryRow.modelData)) ? Theme.hoverRow : Theme.surface
+                radius: Theme.radiusMedium
+                color: libraryRow.down ? Theme.pressedRow
+                    : root.selectionActive && root.isSelected(libraryRow.modelData) ? Theme.selectedRow
+                    : libraryRow.hovered ? Theme.hoverRow : "transparent"
                 border.width: libraryRow.activeFocus ? 2 : 0
                 border.color: Theme.primary
             }
@@ -697,10 +732,10 @@ ColumnLayout {
                 Item {
                     Layout.preferredWidth: 44
                     Layout.preferredHeight: 44
-                    Layout.leftMargin: 22
+                    Layout.leftMargin: 8
                     Rectangle {
                         anchors.fill: parent
-                        radius: 8
+                        radius: Theme.radiusSmall
                         color: Theme.surfaceMuted
                     }
                     Image {
@@ -736,22 +771,23 @@ ColumnLayout {
                         Layout.fillWidth: true
                         text: root.itemLabel(modelData)
                         textFormat: Text.PlainText
-                        color: Theme.textMuted
-                        font.pixelSize: 13
+                        color: libraryRow.down || (Theme.dark && root.selectionActive && root.isSelected(libraryRow.modelData))
+                            ? Theme.text : Theme.textMuted
+                        font.pixelSize: Theme.fontControl
                         elide: Text.ElideRight
                         maximumLineCount: 1
                     }
                 }
                 Label {
-                    Layout.rightMargin: 22
+                    Layout.rightMargin: 4
                     text: modelData.timestamp ? Qt.formatDate(new Date(modelData.timestamp), "d MMM") : ""
                     color: Theme.textMuted
                     font.pixelSize: 12
                 }
                 ThemedToolButton {
                     visible: !root.selectionActive
-                    Layout.preferredWidth: 36
-                    Layout.preferredHeight: 36
+                    Layout.preferredWidth: 32
+                    Layout.preferredHeight: 32
                     iconSource: Qt.resolvedUrl("icons/chevron-down.svg")
                     Accessible.name: qsTr("Message menu")
                     onClicked: root.openItemMenu(libraryRow.modelData, this)

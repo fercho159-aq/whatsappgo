@@ -15,6 +15,8 @@ Rectangle {
     property var unreadCounts: ({})
     property bool unifiedSelected: false
     property var unifiedProfiles: []
+    // Room the window's own buttons take at the start of the bar, or 0.
+    property int leadingInset: 0
     signal switchRequested(string profile)
     signal unifiedRequested()
     signal unifiedMembershipRequested(string profile, bool included)
@@ -39,15 +41,17 @@ Rectangle {
             tabFlick.contentX = tab.x + tab.width - tabFlick.width
     }
 
-    implicitHeight: 44
-    color: Theme.surface
+    implicitHeight: leadingInset > 0 ? 40 : 44
+    color: Theme.navigation
 
     component AccountTab: T.Button {
         id: tab
         property bool selected: false
         property int unread: 0
         implicitWidth: Math.min(220, tabContent.implicitWidth + 28)
-        height: root.height
+        height: tabFlick.height
+        topInset: (height - 32) / 2
+        bottomInset: topInset
         hoverEnabled: true
         focusPolicy: Qt.TabFocus
         Accessible.role: Accessible.PageTab
@@ -55,6 +59,14 @@ Rectangle {
         Accessible.selected: selected
         onSelectedChanged: if (selected) Qt.callLater(root.reveal, tab)
         onActiveFocusChanged: if (activeFocus) root.reveal(tab)
+        Connections {
+            target: tabFlick
+            // The bar gets its width after the first reveal has run.
+            function onWidthChanged() {
+                if (tab.selected)
+                    root.reveal(tab)
+            }
+        }
         ToolTip.visible: hovered && tabLabel.truncated
         ToolTip.text: text
 
@@ -69,8 +81,8 @@ Rectangle {
                     Layout.fillWidth: true
                     text: tab.text
                     textFormat: Text.PlainText
-                    color: tab.selected ? Theme.primary : Theme.textMuted
-                    font.pixelSize: 14
+                    color: tab.selected || tab.down ? Theme.text : Theme.textMuted
+                    font.pixelSize: Theme.fontControl
                     font.weight: tab.selected ? Font.DemiBold : Font.Normal
                     elide: Text.ElideRight
                 }
@@ -86,36 +98,36 @@ Rectangle {
                         anchors.centerIn: parent
                         text: tab.unread > 99 ? "99+" : tab.unread
                         color: Theme.primaryText
-                        font.pixelSize: 10
+                        font.pixelSize: Theme.fontMeta
                         font.weight: Font.DemiBold
                     }
                 }
             }
         }
         background: Rectangle {
-            color: tab.down ? Theme.pressedRow : tab.hovered || tab.activeFocus ? Theme.hoverRow : "transparent"
-            border.width: tab.activeFocus ? 2 : 0
+            radius: Theme.radiusMedium
+            color: tab.down ? Theme.navigationPressed : tab.selected ? Theme.navigationSelected
+                : tab.hovered ? Theme.navigationHover : "transparent"
+            border.width: tab.visualFocus ? 2 : 0
             border.color: Theme.primary
-            Rectangle {
-                visible: tab.selected
-                anchors.left: parent.left
-                anchors.right: parent.right
-                anchors.bottom: parent.bottom
-                height: 3
-                color: Theme.primary
-            }
         }
     }
 
     RowLayout {
         anchors.fill: parent
-        anchors.leftMargin: 8
+        anchors.leftMargin: Math.max(8, root.leadingInset)
         anchors.rightMargin: 8
+        // Lifts the tabs towards the middle of the window buttons.
+        anchors.bottomMargin: root.leadingInset > 0 ? 4 : 0
         spacing: 4
 
         Flickable {
             id: tabFlick
             Layout.fillWidth: true
+            Layout.preferredWidth: contentWidth
+            // The empty rest of the bar belongs to whoever is underneath,
+            // which is what moves the window.
+            Layout.maximumWidth: contentWidth
             Layout.fillHeight: true
             contentWidth: tabRow.width
             contentHeight: height
@@ -134,6 +146,7 @@ Rectangle {
 
             Row {
                 id: tabRow
+                spacing: Theme.spacingSmall
                 AccountTab {
                     objectName: "unifiedInboxTab"
                     text: qsTr("All accounts")
@@ -155,6 +168,8 @@ Rectangle {
             }
         }
 
+        Item { Layout.fillWidth: true }
+
         ThemedToolButton {
             id: membershipButton
             objectName: "unifiedMembershipButton"
@@ -165,7 +180,6 @@ Rectangle {
             iconSize: 18
             Accessible.name: qsTr("Choose the accounts in this inbox")
             onClicked: membershipMenu.toggleUnder(membershipButton)
-            background: Rectangle { radius: 18; color: parent.hovered || parent.activeFocus ? Theme.hoverRow : "transparent" }
             ToolTip.visible: hovered && !membershipMenu.visible
             ToolTip.text: Accessible.name
 
@@ -206,7 +220,6 @@ Rectangle {
             iconSize: 18
             Accessible.name: qsTr("Add another account")
             onClicked: root.addRequested()
-            background: Rectangle { radius: 18; color: parent.hovered || parent.activeFocus ? Theme.hoverRow : "transparent" }
             ToolTip.visible: hovered
             ToolTip.text: Accessible.name
         }

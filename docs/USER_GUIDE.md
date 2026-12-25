@@ -65,12 +65,12 @@ metadata again; the app does not reconstruct protected content or invent rows.
 
 ## WhatsAppGo settings
 
-Click the **gear at the top of the chat list** to open WhatsAppGo settings,
-separate from WhatsApp account/privacy settings. Enter your own **GIPHY** or
-**KLIPY** API key and choose a preferred provider, then click **Save**. Choose
-**None** to disable the preference while retaining keys. Closing without saving
-discards edits; clearing a key field and saving removes that key. A selected
-provider requires a nonempty key.
+Open the three-dot **main menu** at the top of the chat list and choose
+**WhatsAppGo settings**, separate from WhatsApp account/privacy settings. Enter
+your own **GIPHY** or **KLIPY** API key and choose a preferred provider, then
+click **Save**. Choose **None** to disable the preference while retaining keys.
+Closing without saving discards edits; clearing a key field and saving removes
+that key. A selected provider requires a nonempty key.
 
 Open the chat smile button and choose **GIFs**, or press **Ctrl+Alt+G**.
 GIPHY opens with trending GIFs; KLIPY opens with featured GIFs. Both support
@@ -281,8 +281,8 @@ controls in this drawer are not yet implemented.
 **Starred messages** in Contact info shows stars from that conversation only.
 The main menu's **Starred messages** shows stars across the current account.
 
-Mute and archive changes are synchronized with WhatsApp. Calling, blocking,
-reporting, and editing Favorites are not exposed
+Mute and archive changes are synchronized with WhatsApp. Calling and
+reporting are not exposed
 reliably by the linked-device API, so the drawer identifies or omits those
 actions instead of displaying controls that would fail silently.
 
@@ -303,7 +303,11 @@ actions instead of displaying controls that would fail silently.
   exports. If native integration is unavailable, Qt uses its built-in picker;
   see [file-picker setup](TROUBLESHOOTING.md#file-selection-does-not-use-the-system-picker).
 - The microphone records a voice note; stop it to send. Switching conversations
-  or accounts cancels the recording without sending it.
+  or accounts cancels the recording without sending it. On macOS the first
+  recording asks for microphone access; if it was refused, allow WhatsAppGo under
+  System Settings, Privacy & Security, Microphone, then record again. Voice notes
+  recorded on a Mac are converted to Ogg Opus with the system's own converter
+  before they are sent.
 - Right-click a message to copy, reply, react, edit eligible sent text, or
   delete an eligible sent message for everyone.
 - Select text inside a bubble and copy it normally. HTTP and HTTPS links open
@@ -319,6 +323,9 @@ them. Switching either dismisses a pending confirmation instead of applying it
 to the newly selected chat. Closing a dialog cannot undo a request already sent.
 
 ## Keyboard
+
+On macOS, every shortcut written with **Ctrl** is pressed with **⌘** instead, and
+**Alt** is **⌥**; for example, Ctrl+Alt+P is ⌘⌥P.
 
 Long drafts expand the message textbox up to its height limit, then scroll
 inside it. A scrollbar stays visible while the text overflows; use the mouse
@@ -384,7 +391,8 @@ label when there is no text. Use Up/Down and Enter to choose a result. Loading
 and failed requests have separate states, and failed searches can be retried.
 The calendar button finds the first locally stored message on a chosen day;
 it does not request missing history from your phone. Escape closes the calendar
-before closing search.
+before closing search. When the window is wide enough, chat search opens beside
+the conversation; in a narrower window it takes the whole conversation area.
 
 **Starred messages** searches the latest 100 loaded stars by text, sender,
 filename, or chat name. Activating a result locates that message in its source
@@ -734,7 +742,11 @@ images are excluded; avatar previews never offer message actions.
 Click the moon/sun icon directly below the update icon in the navigation rail
 to switch between light and dark mode. Your choice is remembered after restart.
 Choose **System**, **Light**, or **Dark** from **Settings → Chats → Appearance**.
-System mode follows the current Qt desktop color scheme. The chat wallpaper,
+Drag the line beside the chat list to make the list wider or narrower. The
+width is kept for next time; double-click the line to go back to the automatic
+one.
+
+System mode follows the current Qt desktop color scheme. The chat background,
 bubbles, text, icons, selection, menus, and scrollbars use matching semantic
 colors.
 
@@ -773,7 +785,7 @@ website requests for composer and upgraded chat previews; cached previews stay
 visible. Privacy also exposes who may call/message you and protection against
 high message volumes from unknown accounts, when WhatsApp returns those values.
 **Chats** includes system/light/dark appearance,
-doodle wallpaper, emoticon replacement and Enter-to-send preferences. Items
+emoticon replacement and Enter-to-send preferences. Items
 not implemented in this client open an explanation, not a pretend toggle:
 account-report/deletion controls, app lock and call-IP protection remain
 unavailable here. Status like/mention alerts and answering voice/video calls are
@@ -866,6 +878,13 @@ WhatsAppGo** brings it back too. Use **Quit WhatsAppGo** in the tray menu to
 stop the application and its backend. Without a tray host, closing the window
 still quits normally. Neither action unlinks the device.
 
+On macOS, ⌘W closes the window and WhatsAppGo keeps running. Clicking the Dock
+icon opens the window again, and the Dock icon shows the total unread count.
+macOS only shows that count once WhatsAppGo is allowed notifications with
+badges, in System Settings, Notifications. The window has no title bar: its
+close, minimize and zoom buttons sit on the app's own top row, and an empty part
+of that row moves the window. ⌃⌘F enters and leaves full screen.
+
 ## Updating
 
 A packaged build looks for a newer release every three hours and on the first
@@ -885,7 +904,7 @@ the update there.
 
 ## Reporting a problem
 
-**Report a problem**, from the toolbar or Help, opens
+**Report a problem**, from the main menu or Help, opens
 [WhatsAppGo GitHub issues](https://github.com/shukiv/whatsappgo/issues) directly
 in your default browser. There is no in-app form or intake key to configure.
 Your browser controls whether the page opens in a new tab or window.

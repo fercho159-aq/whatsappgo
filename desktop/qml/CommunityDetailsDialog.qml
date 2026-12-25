@@ -46,7 +46,7 @@ WhatsAppDialog {
                 textFormat: TextEdit.PlainText; wrapMode: TextEdit.Wrap; selectByMouse: true
                 color: Theme.text; placeholderText: qsTr("Community description")
                 Accessible.name: placeholderText
-                background: Rectangle { color: Theme.surfaceMuted; radius: 8 }
+                background: Rectangle { color: Theme.surfaceMuted; radius: Theme.radiusMedium }
             }
             GroupInfoRow {
                 objectName: "communitySaveDescription"

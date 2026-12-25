@@ -41,6 +41,58 @@ Item {
     // One of a received question's answers was pressed.
     signal promptAnswered(string messageId, string choiceId)
 
+    // Rounds the picture it is put in by painting over its corners. The window
+    // is drawn in software unless asked otherwise, where an effect or a layer
+    // mask does not round a picture but loses it.
+    component PictureCorners: Item {
+        id: corners
+        property int count: 4
+        property real radius: 0
+        property color cover
+        // What shows past the bubble's own round corner, which a picture that
+        // sits right under it reaches.
+        property color beyondTop: cover
+        // The outline around the bubble, which those corners would interrupt.
+        property color ring
+        property real ringWidth: 0
+        anchors.fill: parent
+        Repeater {
+            model: corners.visible ? corners.count : 0
+            Canvas {
+                required property int index
+                readonly property color cover: corners.cover
+                readonly property color beyond: index < 2 ? corners.beyondTop : corners.cover
+                readonly property real ringWidth: index < 2 ? corners.ringWidth : 0
+                width: corners.radius
+                height: corners.radius
+                x: index === 1 || index === 2 ? corners.width - width : 0
+                y: index >= 2 ? corners.height - height : 0
+                rotation: index * 90
+                renderStrategy: Canvas.Immediate
+                onCoverChanged: requestPaint()
+                onBeyondChanged: requestPaint()
+                onRingWidthChanged: requestPaint()
+                onPaint: {
+                    const ctx = getContext("2d")
+                    const disc = (radius) => {
+                        ctx.beginPath()
+                        ctx.arc(width, height, radius, 0, 2 * Math.PI)
+                        ctx.fill()
+                    }
+                    ctx.reset()
+                    ctx.fillStyle = beyond
+                    ctx.fillRect(0, 0, width, height)
+                    ctx.fillStyle = ringWidth > 0 ? corners.ring : cover
+                    disc(Theme.radiusLarge)
+                    ctx.fillStyle = cover
+                    disc(Theme.radiusLarge - ringWidth)
+                    ctx.globalCompositeOperation = "destination-out"
+                    disc(width)
+                }
+            }
+        }
+    }
+
     // Clicking who said something opens the conversation with them. The name
     // above a group bubble is often the only place somebody outside the
     // address book is named at all, and reaching them meant finding the group,
@@ -93,7 +145,7 @@ Item {
     readonly property bool promptAnswerable: promptChoiceList.length > 0
         && !modelData.from_me && !modelData.revoked
     // WhatsApp Web puts a sticker on the conversation itself. It is drawn to
-    // be seen against the wallpaper, so a panel behind it is wrong twice: it
+    // be seen against the chat background, so a panel behind it is wrong twice: it
     // fills in the transparency the sticker was drawn around, and it frames a
     // picture that is meant to be loose on the page.
     readonly property bool stickerKind: modelData.kind === "sticker"
@@ -237,10 +289,26 @@ Item {
     readonly property bool hasPreview: visualKind && previewPath !== ""
     readonly property bool previewIsThumbnail: hasPreview && previewPath !== String(modelData.media_path || "")
 
+    // The reader's own bubble is the same green in both themes, so nothing on
+    // it can use the colours that follow the window. A sticker has no bubble:
+    // what goes with it is drawn on the conversation.
+    readonly property bool onOutgoing: Boolean(modelData.from_me) && !stickerKind
+    readonly property color contentColor: onOutgoing ? Theme.outgoingText : Theme.text
+    readonly property color contentMutedColor: onOutgoing ? Theme.outgoingTextMuted : Theme.textMuted
+    readonly property color contentLinkColor: onOutgoing ? Theme.outgoingLink : Theme.link
+    readonly property color insetColor: onOutgoing ? Theme.outgoingInset : Theme.replyBackground
+    readonly property color accentColor: onOutgoing ? Theme.outgoingText : Theme.primary
+
+    // One writer's consecutive messages are drawn as a group: named on the
+    // first, tailed on the last. A message shown by itself is a whole group,
+    // wherever it stood in the conversation.
+    readonly property bool startsGroup: !actionsEnabled || modelData.starts_group !== false
+    readonly property bool endsGroup: !actionsEnabled || modelData.ends_group !== false
+
     // Every width limit inside the bubble derives from the conversation width.
     // Nothing may size itself from the bubble, because the bubble sizes itself
     // from its content and the two together would form a binding loop.
-    readonly property real horizontalPadding: 11
+    readonly property real horizontalPadding: Theme.spacingMedium
     // A photo/video and its caption share a compact width. Letting the caption
     // use the text-message limit left a large blank panel beside the preview.
     // 336 logical px matches the ~420 px reference at 125% desktop scaling.
@@ -254,13 +322,19 @@ Item {
     readonly property real mediaOutset: horizontalPadding - mediaHorizontalPadding
     readonly property real mediaWidth: Math.min(contentMaxWidth + 2 * mediaOutset,
         modelData.kind === "sticker" ? 160 : 328)
+    // A picture at the head of its bubble keeps the same gutter above it as
+    // beside it. Under a name, a forward mark or a quote it is only content.
+    readonly property bool mediaLeads: (documentKind || framedVisualKind && mediaFrame.visible)
+        && !senderLabel.visible && !forwardedMark.visible && !replyBox.visible
+    readonly property real contentTop: mediaLeads ? mediaHorizontalPadding : 7
     readonly property real mediaDisplayHeight: {
         const previewWidth = Number(modelData.preview_width || videoPoster.width || 0)
         const previewHeight = Number(modelData.preview_height || videoPoster.height || 0)
         if (previewWidth <= 0 || previewHeight <= 0)
             return modelData.kind === "sticker" ? 160 : 170
         const natural = mediaWidth * (previewHeight / previewWidth)
-        return Math.max(110, Math.min(modelData.kind === "sticker" ? 160 : 320, natural))
+        // Whole pixels: a fraction leaves a line of the picture past its corners.
+        return Math.round(Math.max(110, Math.min(modelData.kind === "sticker" ? 160 : 320, natural)))
     }
 
     // Keep compact chat density while giving short bubbles a little more
@@ -303,6 +377,7 @@ Item {
         && !mediaFrame.visible && !voiceRow.visible && !fileRow.visible
         && !documentCard.visible
         && !linkPreview.visible && !contactCard.visible && !locationCard.visible
+        && !promptFooter.visible && !promptChoices.visible
         && (bodyText.implicitWidth + metaRow.implicitWidth + 12) <= contentMaxWidth
 
     // The bubble is exactly as wide as its widest part, capped by the
@@ -324,6 +399,8 @@ Item {
         viewOnceNotice.visible ? Math.min(480, contentMaxWidth) : 0,
         bodyText.visible ? (linkPreview.visible ? Math.min(bodyText.implicitWidth, linkCardWidth)
             : (metaBeside ? bodyText.implicitWidth + metaRow.implicitWidth + 12 : bodyText.implicitWidth)) : 0,
+        promptFooter.visible ? Math.min(promptFooter.implicitWidth, contentMaxWidth) : 0,
+        promptChoices.visible ? Math.min(240, contentMaxWidth) : 0,
         unsupportedLabel.visible ? unsupportedLabel.implicitWidth : 0,
         metaRow.implicitWidth)
     readonly property real contentWidth: Math.min(Math.max(naturalContentWidth, 54), contentMaxWidth)
@@ -402,7 +479,8 @@ Item {
             return []
         const stored = modelData.audio_waveform
         const source = (stored && stored.length > 0) ? stored : syntheticWaveform()
-        const target = 44
+        // A bar and its gap need 3 px, beside the play control and the picture.
+        const target = Math.min(44, Math.floor((Math.min(284, contentMaxWidth) - 92) / 3))
         if (source.length <= target)
             return source
         const sampled = []
@@ -598,25 +676,26 @@ Item {
 
     width: ListView.view ? ListView.view.width : 640
     implicitHeight: root.daySeparatorHeight + root.unreadSeparatorHeight
-        + bubble.implicitHeight + (reactionsFlow.visible ? 24 : 4)
+        + bubble.implicitHeight + (reactionsFlow.visible ? reactionsFlow.height - 2 : 0)
+        // With the list's own 1 px spacing: 2 px inside a group, 8 px after it.
+        + (endsGroup ? 7 : 1)
 
-    Rectangle {
+    Item {
         id: daySeparator
         objectName: "messageDaySeparator"
         visible: root.startsDay
         height: visible ? 26 : 0
-        width: daySeparatorLabel.implicitWidth + 24
+        width: daySeparatorLabel.implicitWidth
         x: Math.round((root.width - width) / 2)
         y: 8
-        radius: 8
-        color: Theme.daySeparator
         Label {
             id: daySeparatorLabel
             objectName: "messageDaySeparatorLabel"
             anchors.centerIn: parent
             text: RowTime.daySeparator(root.modelData.timestamp)
             color: Theme.textMuted
-            font.pixelSize: 13
+            font.pixelSize: Theme.fontSmall
+            font.weight: Font.DemiBold
             Accessible.name: text
         }
     }
@@ -633,8 +712,8 @@ Item {
 
         Rectangle {
             anchors.centerIn: parent
-            width: Math.min(parent.width - 16, unreadLabel.implicitWidth + 28)
-            height: 32
+            width: Math.min(parent.width - 16, unreadLabel.implicitWidth + 24)
+            height: 24
             radius: height / 2
             color: Theme.unreadSeparator
 
@@ -645,7 +724,7 @@ Item {
                 width: Math.min(implicitWidth, parent.width - 20)
                 text: root.unreadCount === 1 ? qsTr("1 unread message")
                     : qsTr("%1 unread messages").arg(root.unreadCount)
-                font.pixelSize: 12
+                font.pixelSize: Theme.fontSmall
                 font.weight: Font.DemiBold
                 color: Theme.text
                 elide: Text.ElideRight
@@ -705,77 +784,77 @@ Item {
         width: implicitWidth
         // The meta line is placed rather than stacked, so a short message can
         // keep its timestamp beside the text instead of below it.
-        implicitHeight: messageContent.implicitHeight + 14 + (root.metaBeside ? 0 : metaRow.height + 2)
+        implicitHeight: root.contentTop + messageContent.implicitHeight + 7 + (root.metaBeside ? 0 : metaRow.height + 2)
         // Positioned, never anchored. Anchoring one side or the other by
         // sender needs two bindings, and they do not change together: while a
         // reused delegate is rebound to a message from the other side, both
         // anchors are set for an instant. That stretches the bubble across the
         // conversation and discards its width binding for good.
-        x: root.modelData.from_me ? Math.max(0, root.width - width - 40) : 40
+        // Selecting messages puts a check at the right edge, so the reader's
+        // own bubbles make room for it.
+        x: root.modelData.from_me
+            ? Math.max(0, root.width - width - (root.selectionActive ? 40 : 20)) : 20
         y: root.daySeparatorHeight + root.unreadSeparatorHeight
         color: root.stickerKind
             ? "transparent"
             : (root.modelData.from_me ? Theme.outgoingBubble : Theme.incomingBubble)
-        radius: Theme.radiusLarge
-        // The corner the tail grows out of is square in WhatsApp Web, and the
-        // tail continues the bubble's own top edge. Rounding it left the tail
-        // hanging beside the bubble with a notch between the two.
-        topLeftRadius: (messageTail.visible && !root.modelData.from_me) ? 0 : radius
-        topRightRadius: (messageTail.visible && root.modelData.from_me) ? 0 : radius
-        border.color: root.navigationHighlighted ? Theme.primary : Theme.bubbleBorder
-        border.width: root.navigationHighlighted ? 2 : ((root.modelData.from_me || root.stickerKind) ? 0 : 1)
+        radius: Math.min(Theme.radiusLarge, height / 2)
+        // The interface green cannot be told from the reader's own bubble.
+        border.color: root.onOutgoing ? Theme.text : Theme.primary
+        border.width: root.navigationHighlighted ? 2 : 0
 
         HoverHandler { id: bubbleHover }
 
         Canvas {
             id: messageTail
             objectName: "messageTail"
-            // Measured off WhatsApp Web at a 1.25 device scale: the tail is 8
-            // device pixels wide and 14 tall, and its flat edge is the bubble's
-            // own top edge.
-            width: 6.4
-            height: 11.2
-            y: 0
-            x: root.modelData.from_me ? bubble.width : -width
+            // Messages on macOS: the side of the bubble runs on past its round
+            // corner to a point level with the bottom edge, then curls back
+            // under. Most of the item lies over the bubble in the bubble's own
+            // colour, which is what leaves no seam between the two.
+            readonly property real reach: 6
+            width: Theme.radiusLarge + reach
+            height: Theme.radiusLarge
+            y: bubble.height - height
+            x: root.modelData.from_me ? bubble.width - Theme.radiusLarge : -reach
+            property bool mirrored: !root.modelData.from_me
             property color fillColor: bubble.color
-            property color edgeColor: bubble.border.width > 0 ? bubble.border.color : bubble.color
-            visible: root.modelData.kind !== "system" && !root.stickerKind
+            property color edgeColor: bubble.border.color
+            property real edgeWidth: bubble.border.width
+            visible: root.endsGroup && root.modelData.kind !== "system" && !root.stickerKind
 
             renderStrategy: Canvas.Immediate
             antialiasing: true
+            onMirroredChanged: requestPaint()
             onFillColorChanged: requestPaint()
             onEdgeColorChanged: requestPaint()
+            onEdgeWidthChanged: requestPaint()
             onPaint: {
                 const ctx = getContext("2d")
+                const side = Theme.radiusLarge
+                const inset = edgeWidth / 2
                 ctx.reset()
                 ctx.clearRect(0, 0, width, height)
-                ctx.fillStyle = fillColor
-                ctx.beginPath()
-                if (root.modelData.from_me) {
-                    ctx.moveTo(0, 0)
-                    ctx.lineTo(width, 0)
-                    ctx.lineTo(0, height)
-                } else {
-                    ctx.moveTo(width, 0)
-                    ctx.lineTo(0, 0)
-                    ctx.lineTo(width, height)
+                if (mirrored) {
+                    ctx.translate(width, 0)
+                    ctx.scale(-1, 1)
                 }
-                ctx.closePath()
-                ctx.fill()
-                // A received bubble is outlined, so the tail has to carry that
-                // line along its two outer edges or the outline stops dead at
-                // the corner.
-                if (bubble.border.width > 0) {
-                    ctx.strokeStyle = edgeColor
-                    ctx.lineWidth = bubble.border.width
+                const outline = () => {
                     ctx.beginPath()
-                    if (root.modelData.from_me) {
-                        ctx.moveTo(width, 0)
-                        ctx.lineTo(0, height)
-                    } else {
-                        ctx.moveTo(0, 0)
-                        ctx.lineTo(width, height)
-                    }
+                    ctx.moveTo(side - inset, 0)
+                    ctx.bezierCurveTo(side - inset, height * 0.55, side + 1, height * 0.85, width - inset, height - inset)
+                    ctx.bezierCurveTo(side + 1, height, side - 5, height - 1, side - 9, height - 4)
+                }
+                outline()
+                ctx.lineTo(0, height / 2)
+                ctx.lineTo(0, 0)
+                ctx.closePath()
+                ctx.fillStyle = fillColor
+                ctx.fill()
+                if (edgeWidth > 0) {
+                    outline()
+                    ctx.strokeStyle = edgeColor
+                    ctx.lineWidth = edgeWidth
                     ctx.stroke()
                 }
             }
@@ -791,7 +870,7 @@ Item {
             text: root.playingThis && Playback.duration > 0
                 ? root.formatClock(Playback.position)
                 : root.formatClock(Number(root.modelData.media_duration || 0) * 1000)
-            color: Theme.textMuted
+            color: root.contentMutedColor
             font.pixelSize: root.metaFontSize
         }
 
@@ -810,19 +889,19 @@ Item {
                 width: root.metaFontSize
                 height: root.metaFontSize
                 source: Qt.resolvedUrl("icons/star-filled.svg")
-                tint: Theme.textMuted
+                tint: root.contentMutedColor
                 anchors.verticalCenter: parent.verticalCenter
             }
             Label {
                 visible: Boolean(root.modelData.edited)
                 text: qsTr("edited")
-                color: Theme.textMuted
+                color: root.contentMutedColor
                 font.pixelSize: root.metaFontSize
                 anchors.verticalCenter: parent.verticalCenter
             }
             Label {
                 text: Qt.formatTime(new Date(root.modelData.timestamp), "HH:mm")
-                color: Theme.textMuted
+                color: root.contentMutedColor
                 font.pixelSize: root.metaFontSize
                 anchors.verticalCenter: parent.verticalCenter
             }
@@ -830,6 +909,8 @@ Item {
                 objectName: "readReceipt"
                 visible: Boolean(root.modelData.from_me)
                 status: root.modelData.status || ""
+                seenColor: root.onOutgoing ? Theme.outgoingReadReceipt : Theme.readReceipt
+                mutedColor: root.contentMutedColor
                 anchors.verticalCenter: parent.verticalCenter
             }
         }
@@ -837,7 +918,7 @@ Item {
         Column {
             id: messageContent
             x: root.horizontalPadding
-            y: 7
+            y: root.contentTop
             width: root.contentWidth
             spacing: 3
 
@@ -847,8 +928,8 @@ Item {
                 // Only a group needs to say who is talking. Repeating the other
                 // person's name above every message in a one-to-one chat is
                 // noise, and WhatsApp does not do it.
-                // A group bubble is always labelled, as WhatsApp Web labels it.
-                // Older synced messages can arrive with no push name at all, and
+                // In a group chat the first of a run of bubbles is always
+                // labelled. Older synced messages can arrive with no push name at all, and
                 // a blank line above the bubble reads as a rendering fault, so
                 // the number stands in until the name is known.
                 readonly property string senderNumber: {
@@ -856,7 +937,7 @@ Item {
                     const user = jid.indexOf("@") > 0 ? jid.substring(0, jid.indexOf("@")) : jid
                     return /^[0-9]{6,}$/.test(user) ? "+" + user : ""
                 }
-                visible: !root.modelData.from_me && text.length > 0
+                visible: root.startsGroup && !root.modelData.from_me && text.length > 0
                     && String(root.modelData.chat_jid || "").endsWith("@g.us")
                 width: root.contentWidth
                 text: root.modelData.sender_name || senderNumber
@@ -896,7 +977,7 @@ Item {
                     width: 13
                     height: 13
                     source: Qt.resolvedUrl("icons/forward.svg")
-                    tint: Theme.textMuted
+                    tint: root.contentMutedColor
                     anchors.verticalCenter: parent.verticalCenter
                 }
                 Label {
@@ -905,7 +986,7 @@ Item {
                     text: Number(root.modelData.forwarding_score || 0) >= 5
                         ? qsTr("Forwarded many times")
                         : qsTr("Forwarded")
-                    color: Theme.textMuted
+                    color: root.contentMutedColor
                     font.pixelSize: 12
                     font.italic: true
                     anchors.verticalCenter: parent.verticalCenter
@@ -916,32 +997,33 @@ Item {
                 id: replyBox
                 visible: root.hasReply
                 // What the quoted message would need if it were not elided.
-                readonly property real naturalWidth: Math.max(replySender.implicitWidth, replyLabel.implicitWidth + (root.modelData.reply_view_once ? 21 : 0)) + 19
+                readonly property real naturalWidth: Math.max(replySender.implicitWidth, replyLabel.implicitWidth + (root.modelData.reply_view_once ? 21 : 0)) + 29
                 width: root.contentWidth
-                height: visible ? Math.max(44, replyPreviewColumn.implicitHeight + 10) : 0
-                color: Theme.replyBackground
-                radius: 5
+                height: visible ? Math.ceil(Math.max(44, replyPreviewColumn.implicitHeight + 10)) : 0
+                color: root.insetColor
+                radius: Theme.radiusMedium
                 Rectangle {
                     anchors.left: parent.left
                     anchors.top: parent.top
                     anchors.bottom: parent.bottom
-                    width: 4
-                    radius: 2
-                    color: Theme.primary
+                    anchors.margins: 8
+                    width: 3
+                    radius: 1.5
+                    color: root.contentLinkColor
                 }
                 Column {
                     id: replyPreviewColumn
                     anchors.left: parent.left
-                    anchors.leftMargin: 11
+                    anchors.leftMargin: 19
                     anchors.right: parent.right
-                    anchors.rightMargin: 8
+                    anchors.rightMargin: 10
                     anchors.verticalCenter: parent.verticalCenter
                     spacing: 1
                     Label {
                         id: replySender
                         width: parent.width
                         text: root.modelData.reply_from_me ? qsTr("You") : (root.modelData.reply_sender || qsTr("Message"))
-                        color: Theme.primary
+                        color: root.contentLinkColor
                         font.pixelSize: 11
                         font.weight: Font.Medium
                         elide: Text.ElideRight
@@ -954,7 +1036,7 @@ Item {
                             width: visible ? 16 : 0
                             height: 16
                             source: Qt.resolvedUrl("icons/view-once.svg")
-                            tint: Theme.textMuted
+                            tint: root.contentMutedColor
                         }
                         Label {
                             id: replyLabel
@@ -962,7 +1044,7 @@ Item {
                             text: root.modelData.reply_view_once ? qsTr("View once message")
                                 : Theme.emojiRichText(Theme.quotedExcerpt(
                                     root.modelData.reply_preview || qsTr("Replied message")))
-                            color: Theme.textMuted
+                            color: root.contentMutedColor
                             font.pixelSize: 12
                             elide: Text.ElideRight
                             // The text is already cut to an excerpt: RichText
@@ -981,7 +1063,12 @@ Item {
                     flat: true
                     focusPolicy: Qt.TabFocus
                     Accessible.name: root.modelData.reply_view_once ? qsTr("View once message. Open WhatsApp on your phone.") : qsTr("Go to quoted message")
-                    background: Item {}
+                    background: Rectangle {
+                        radius: replyBox.radius
+                        color: "transparent"
+                        border.width: parent.visualFocus ? 2 : 0
+                        border.color: root.accentColor
+                    }
                     contentItem: Item {}
                     onClicked: {
                         if (root.modelData.reply_view_once)
@@ -1078,6 +1165,15 @@ Item {
                     }
                 }
 
+                PictureCorners {
+                    visible: root.framedVisualKind
+                    radius: Theme.radiusLarge - root.mediaHorizontalPadding
+                    cover: bubble.color
+                    beyondTop: root.mediaLeads ? Theme.chatBackground : bubble.color
+                    ring: bubble.border.color
+                    ringWidth: root.mediaLeads ? bubble.border.width : 0
+                }
+
                 Rectangle {
                     objectName: "mediaPlayBadge"
                     visible: (root.modelData.kind === "video" || root.animatedSticker)
@@ -1168,7 +1264,12 @@ Item {
                     Accessible.name: root.animatedKind
                         ? (root.animationRunning ? qsTr("Pause %1").arg(root.mediaLabel) : qsTr("Play %1").arg(root.mediaLabel))
                         : qsTr("View %1").arg(root.mediaLabel)
-                    background: Rectangle { color: "transparent"; border.width: parent.activeFocus ? 2 : 0; border.color: Theme.primary }
+                    background: Rectangle {
+                        color: "transparent"
+                        radius: root.framedVisualKind ? Theme.radiusLarge - root.mediaHorizontalPadding : 0
+                        border.width: parent.activeFocus ? 2 : 0
+                        border.color: root.accentColor
+                    }
                     contentItem: Item {}
                     HoverHandler { cursorShape: Qt.PointingHandCursor }
                     onClicked: root.openVisualMedia()
@@ -1188,8 +1289,8 @@ Item {
 
                     ThemedToolButton {
                         objectName: "voicePlayButton"
-                        Layout.preferredWidth: 30
-                        Layout.preferredHeight: 30
+                        Layout.preferredWidth: 32
+                        Layout.preferredHeight: 32
                         // Solid, not an outline. The web client draws this one
                         // control filled while every other play mark in the
                         // interface is a stroke, and an outlined triangle on a
@@ -1199,7 +1300,7 @@ Item {
                             : Qt.resolvedUrl("icons/play-filled.svg")
                         iconSize: 18
                         padding: 0
-                        iconTint: root.voiceHeardByOther ? Theme.voicePlayed : Theme.text
+                        iconTint: root.voiceHeardByOther ? Theme.outgoingReadReceipt : root.contentColor
                         Accessible.name: root.playingThis && Playback.playing
                             ? qsTr("Pause voice message")
                             : root.voiceHeard
@@ -1207,8 +1308,13 @@ Item {
                                 : qsTr("Play voice message")
                         // WhatsApp Web draws the play control as a bare glyph on the
                         // bubble. A filled circle behind it read as a button pasted
-                        // onto the message.
-                        background: null
+                        // onto the message, so only keyboard focus draws one.
+                        background: Rectangle {
+                            radius: width / 2
+                            color: "transparent"
+                            border.width: parent.visualFocus ? 2 : 0
+                            border.color: root.accentColor
+                        }
                         onClicked: Playback.start(root.modelData.id, root.modelData.media_path || "", false)
                     }
 
@@ -1237,11 +1343,12 @@ Item {
                                     radius: width / 2
                                     anchors.verticalCenter: parent.verticalCenter
                                     // Everything up to the handle is filled in,
-                                    // the way a played recording reads.
+                                    // the way a played recording reads. The
+                                    // rest is 3:1 on either bubble and theme.
                                     color: (index / Math.max(1, root.waveformBars.length)) <= root.voiceHandleFraction
                                         && root.voiceHandleFraction > 0
-                                        ? Theme.primary
-                                        : (root.modelData.from_me ? Qt.darker(Theme.outgoingBubble, 1.35) : Theme.scrollbarHandle)
+                                        ? root.accentColor
+                                        : (root.onOutgoing ? Qt.alpha(Theme.outgoingTextMuted, 0.72) : "#7C7C81")
                                 }
                             }
                         }
@@ -1254,9 +1361,11 @@ Item {
                             width: 12
                             height: 12
                             radius: 6
-                            color: root.voiceHeard ? Theme.voicePlayed : Theme.voiceUnplayed
+                            color: root.onOutgoing
+                                ? (root.voiceHeard ? Theme.outgoingReadReceipt : Theme.outgoingText)
+                                : (root.voiceHeard ? Theme.voicePlayed : Theme.voiceUnplayed)
                             border.width: 1
-                            border.color: root.modelData.from_me ? Theme.outgoingBubble : Theme.surface
+                            border.color: bubble.color
                             anchors.verticalCenter: parent.verticalCenter
                             x: Math.max(0, Math.min(parent.width - width,
                                                     parent.width * root.voiceHandleFraction - width / 2))
@@ -1322,9 +1431,9 @@ Item {
                     contactAction.implicitWidth + contactSaveAction.implicitWidth + 16)
                 width: root.contentWidth
                 height: visible ? 62 + 1 + contactActions.height : 0
-                radius: 6
+                radius: Theme.radiusMedium
                 clip: true
-                color: root.modelData.from_me ? Qt.darker(Theme.outgoingBubble, 1.06) : Theme.replyBackground
+                color: root.insetColor
 
                 Avatar {
                     id: contactAvatar
@@ -1350,7 +1459,7 @@ Item {
                         id: contactNameLabel
                         width: parent.width
                         text: root.contactName || qsTr("Contact")
-                        color: Theme.text
+                        color: root.contentColor
                         font.pixelSize: root.captionFontSize
                         font.weight: Font.Medium
                         elide: Text.ElideRight
@@ -1363,7 +1472,7 @@ Item {
                         // name alone.
                         visible: contactCard.several
                         text: contactCard.several ? qsTr("%1 contacts").arg(root.modelData.contact_count) : ""
-                        color: Theme.textMuted
+                        color: root.contentMutedColor
                         font.pixelSize: root.metaFontSize
                         elide: Text.ElideRight
                     }
@@ -1374,7 +1483,7 @@ Item {
                     anchors.left: parent.left
                     anchors.right: parent.right
                     height: 1
-                    color: Theme.border
+                    color: bubble.color
                 }
 
                 Row {
@@ -1399,7 +1508,7 @@ Item {
                         contentItem: Label {
                             text: contactAction.text
                             font: contactAction.font
-                            color: contactAction.enabled ? Theme.primary : Theme.textMuted
+                            color: contactAction.enabled ? root.contentLinkColor : root.contentMutedColor
                             horizontalAlignment: Text.AlignHCenter
                             verticalAlignment: Text.AlignVCenter
                             elide: Text.ElideRight
@@ -1413,7 +1522,7 @@ Item {
                     Rectangle {
                         width: 1
                         height: parent.height
-                        color: Theme.border
+                        color: bubble.color
                     }
 
                     ToolButton {
@@ -1428,7 +1537,7 @@ Item {
                         contentItem: Label {
                             text: contactSaveAction.text
                             font: contactSaveAction.font
-                            color: contactSaveAction.enabled ? Theme.primary : Theme.textMuted
+                            color: contactSaveAction.enabled ? root.contentLinkColor : root.contentMutedColor
                             horizontalAlignment: Text.AlignHCenter
                             verticalAlignment: Text.AlignVCenter
                             elide: Text.ElideRight
@@ -1446,9 +1555,9 @@ Item {
                 visible: root.locationKind
                 width: root.contentWidth
                 height: visible ? (locationMap.visible ? 150 : 0) + locationText.implicitHeight + 16 : 0
-                radius: 6
+                radius: Theme.radiusMedium
                 clip: true
-                color: root.modelData.from_me ? Qt.darker(Theme.outgoingBubble, 1.06) : Theme.replyBackground
+                color: root.insetColor
 
                 Image {
                     id: locationMap
@@ -1463,6 +1572,8 @@ Item {
                     asynchronous: true
                     cache: true
                     Accessible.name: qsTr("Map of the shared place")
+
+                    PictureCorners { count: 2; radius: locationCard.radius; cover: bubble.color }
                 }
 
                 Column {
@@ -1477,7 +1588,7 @@ Item {
                     Label {
                         width: parent.width
                         text: root.modelData.body || qsTr("Location")
-                        color: Theme.text
+                        color: root.contentColor
                         font.pixelSize: root.captionFontSize
                         font.weight: Font.Medium
                         elide: Text.ElideRight
@@ -1489,7 +1600,7 @@ Item {
                         visible: root.hasCoordinates
                         text: Number(root.modelData.latitude || 0).toFixed(5) + ", "
                             + Number(root.modelData.longitude || 0).toFixed(5)
-                        color: Theme.textMuted
+                        color: root.contentMutedColor
                         font.pixelSize: root.metaFontSize
                         elide: Text.ElideRight
                     }
@@ -1531,7 +1642,7 @@ Item {
                     Layout.preferredWidth: 30
                     Layout.preferredHeight: 30
                     radius: 15
-                    color: Theme.surfaceMuted
+                    color: root.insetColor
                     TintedIcon {
                         anchors.centerIn: parent
                         width: 18
@@ -1541,20 +1652,21 @@ Item {
                             : root.modelData.kind === "poll" ? Qt.resolvedUrl("icons/poll.svg")
                             : root.modelData.kind === "event" ? Qt.resolvedUrl("icons/calendar.svg")
                             : Qt.resolvedUrl("icons/gallery.svg")
-                        tint: Theme.icon
+                        tint: root.onOutgoing ? Theme.outgoingText : Theme.icon
                     }
                 }
                 Label {
                     Layout.fillWidth: true
                     Layout.minimumWidth: 0
                     text: root.mediaLabel
-                    color: Theme.text
+                    color: root.contentColor
                     font.pixelSize: root.captionFontSize
                     font.weight: Font.Medium
                     elide: Text.ElideRight
                 }
                 ToolButton {
                     objectName: "interactiveMessageAction"
+                    palette.buttonText: root.contentLinkColor
                     visible: root.modelData.kind === "poll" || root.modelData.kind === "event"
                     text: root.modelData.kind === "poll" ? qsTr("View poll") : qsTr("View event")
                     enabled: root.actionsEnabled && !root.selectionActive && !root.modelData.revoked
@@ -1562,6 +1674,7 @@ Item {
                 }
                 ToolButton {
                     objectName: root.documentKind ? "fallbackMediaAction" : "mediaAction"
+                    palette.buttonText: root.contentLinkColor
                     visible: root.mediaKind
                     text: root.modelData.kind === "video"
                         ? qsTr("Play")
@@ -1594,8 +1707,8 @@ Item {
                     linkHostLabel.implicitWidth + 20)
                 width: root.contentWidth
                 height: visible ? linkColumn.y + linkColumn.implicitHeight + 8 : 0
-                color: root.modelData.from_me ? Qt.darker(Theme.outgoingBubble, 1.06) : Theme.replyBackground
-                radius: 6
+                color: root.insetColor
+                radius: Theme.radiusMedium
                 clip: true
 
                 Image {
@@ -1613,6 +1726,8 @@ Item {
                     sourceSize: Qt.size(Math.ceil(width * root.Screen.devicePixelRatio),
                                         Math.ceil(height * root.Screen.devicePixelRatio))
                     Accessible.name: root.modelData.link_title || root.linkHost(root.modelData.link_url)
+
+                    PictureCorners { count: 2; radius: linkPreview.radius; cover: bubble.color }
                 }
 
                 Column {
@@ -1629,7 +1744,7 @@ Item {
                         visible: Boolean(root.modelData.link_title)
                         width: parent.width
                         text: root.modelData.link_title || ""
-                        color: Theme.text
+                        color: root.contentColor
                         font.pixelSize: root.captionFontSize
                         font.weight: Font.DemiBold
                         elide: Text.ElideRight
@@ -1641,7 +1756,7 @@ Item {
                         visible: Boolean(root.modelData.link_description)
                         width: parent.width
                         text: root.modelData.link_description || ""
-                        color: Theme.textMuted
+                        color: root.contentMutedColor
                         font.pixelSize: root.metaFontSize + 1
                         elide: Text.ElideRight
                         maximumLineCount: 2
@@ -1651,7 +1766,7 @@ Item {
                         id: linkHostLabel
                         width: parent.width
                         text: root.linkHost(root.modelData.link_url)
-                        color: Theme.textMuted
+                        color: root.contentMutedColor
                         font.pixelSize: root.metaFontSize
                         elide: Text.ElideRight
                     }
@@ -1674,7 +1789,7 @@ Item {
                     width: 22
                     height: 22
                     source: Qt.resolvedUrl("icons/view-once.svg")
-                    tint: Theme.textMuted
+                    tint: root.contentMutedColor
                 }
                 Label {
                     objectName: "viewOnceNoticeText"
@@ -1682,7 +1797,7 @@ Item {
                     text: qsTr("This message was set to view once. For added privacy, you can only open it on your phone.")
                     textFormat: Text.PlainText
                     wrapMode: Text.Wrap
-                    color: Theme.textMuted
+                    color: root.contentMutedColor
                     font.pixelSize: root.captionFontSize
                     font.italic: true
                     Accessible.name: text
@@ -1701,9 +1816,10 @@ Item {
                 mentions: root.modelData.revoked || root.viewOnceKind ? [] : root.modelData.mentions || []
                 mentionNavigationEnabled: root.actionsEnabled && !root.selectionActive
                 onMentionActivated: (jid, name) => root.mentionRequested(jid, name)
-                color: root.modelData.revoked ? Theme.textMuted : Theme.text
+                color: root.modelData.revoked ? root.contentMutedColor : root.contentColor
                 font.pixelSize: root.emojiOnlyBody ? root.emojiBodyFontSize : root.bodyFontSize
                 font.italic: Boolean(root.modelData.revoked)
+                onBubble: root.onOutgoing
             }
 
             Label {
@@ -1711,8 +1827,9 @@ Item {
                 objectName: "readMoreLink"
                 visible: root.bodyTruncatable && bodyText.visible
                 text: root.bodyExpanded ? qsTr("Read less") : qsTr("Read more")
-                color: Theme.link
+                color: root.contentLinkColor
                 font.pixelSize: root.bodyFontSize
+                font.underline: root.onOutgoing
                 Accessible.role: Accessible.Button
                 Accessible.name: text
                 Accessible.onPressAction: root.readMoreToggled(String(root.modelData.id || ""))
@@ -1734,7 +1851,7 @@ Item {
                 width: root.contentWidth
                 text: root.promptFooterText
                 wrapMode: Text.Wrap
-                color: Theme.textMuted
+                color: root.contentMutedColor
                 font.pixelSize: root.captionFontSize
             }
 
@@ -1756,7 +1873,7 @@ Item {
 
                         Rectangle {
                             width: parent.width; height: 1
-                            color: Theme.bubbleBorder
+                            color: root.onOutgoing ? Theme.outgoingInset : Theme.border
                         }
                         Column {
                             id: choiceColumn
@@ -1800,7 +1917,7 @@ Item {
                                     // Pressable only when somebody else asked:
                                     // answering your own question sends nobody
                                     // anything, and the daemon refuses it.
-                                    color: root.promptAnswerable ? Theme.link : Theme.textMuted
+                                    color: root.promptAnswerable ? root.contentLinkColor : root.contentMutedColor
                                     font.pixelSize: root.bodyFontSize
                                 }
                             }
@@ -1811,7 +1928,7 @@ Item {
                                 horizontalAlignment: Text.AlignHCenter
                                 text: String(choiceColumn.parent.modelData.description || "")
                                 wrapMode: Text.Wrap
-                                color: Theme.textMuted
+                                color: root.contentMutedColor
                                 font.pixelSize: root.captionFontSize
                             }
                         }
@@ -1839,7 +1956,7 @@ Item {
                 text: root.modelData.kind === "scheduled"
                     ? qsTr("Scheduled message — your phone shows it at its time")
                     : qsTr("Unsupported message")
-                color: Theme.textMuted
+                color: root.contentMutedColor
                 font.pixelSize: root.captionFontSize
                 font.italic: true
             }
@@ -1871,16 +1988,16 @@ Item {
                     width: 16
                     height: 16
                     source: Qt.resolvedUrl("icons/chevron-right.svg")
-                    tint: Theme.icon
+                    tint: root.onOutgoing ? Theme.outgoingText : Theme.icon
                     rotation: 90
                 }
             }
             background: Rectangle {
                 objectName: "messageMenuBackground"
                 radius: 8
-                color: parent.down ? Theme.pressedRow : "transparent"
+                color: parent.down ? (root.onOutgoing ? Theme.outgoingInset : Theme.pressedRow) : "transparent"
                 border.width: parent.activeFocus ? 2 : 0
-                border.color: Theme.primary
+                border.color: root.accentColor
             }
         }
     }
@@ -1946,7 +2063,7 @@ Item {
         width: implicitWidth
         height: 24
         x: root.modelData.from_me
-            ? bubble.x + bubble.width - width - 7 : bubble.x + 7
+            ? bubble.x + bubble.width - width - root.horizontalPadding : bubble.x + root.horizontalPadding
         y: bubble.y + bubble.height - 2
         z: 4
         radius: height / 2
@@ -2459,8 +2576,8 @@ Item {
         anchors.fill: parent
         z: 40
         visible: root.selectionActive
-        color: root.selected ? Theme.selectedRow : "transparent"
-        opacity: root.selected ? 0.55 : 1
+        // Only the tint is see-through: fading the item faded the check as well.
+        color: root.selected ? Qt.alpha(Theme.selectedRow, 0.55) : "transparent"
 
         MouseArea {
             anchors.fill: parent
@@ -2472,7 +2589,7 @@ Item {
             anchors.rightMargin: 10
             anchors.verticalCenter: parent.verticalCenter
             width: 22
-            height: 24
+            height: 22
             radius: 11
             color: root.selected ? Theme.primary : "transparent"
             border.width: root.selected ? 0 : 2

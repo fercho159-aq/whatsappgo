@@ -8,6 +8,8 @@
 #include <QTemporaryDir>
 #include <QVariantMap>
 
+#include <algorithm>
+
 namespace {
 QVariantMap message(const QString &id, const QString &body = QStringLiteral("hello"))
 {
@@ -95,6 +97,10 @@ int main(int argc, char **argv)
     model.prepend({message(QStringLiteral("x")), message(QStringLiteral("a"))});
     require(insertions.size() == 1 && model.count() == 4,
             QStringLiteral("a page of messages already shown adds nothing"));
+
+    // The message that opened the conversation now continues a group.
+    require(changedRows == QList<int>{1}, QStringLiteral("an older page changes only the row it joins"));
+    changedRows.clear();
 
     auto edited = message(QStringLiteral("b"), QStringLiteral("edited"));
     model.upsert(edited);
@@ -297,6 +303,95 @@ int main(int argc, char **argv)
     require(late.at(3).value(QStringLiteral("id")).toString() == QStringLiteral("newest"),
             QStringLiteral("a new message did not arrive at the end of the conversation"));
     require(lateAppends == 1, QStringLiteral("a new message did not bring the reader to it"));
+
+    // Consecutive bubbles by one writer are drawn as a group. Its edges are
+    // marked by the model, and move with whatever is added or changed beside
+    // them: only the rows whose mark moved are reported.
+    MessageListModel groups;
+    QList<int> regrouped;
+    QObject::connect(&groups, &QAbstractItemModel::dataChanged, &app,
+                     [&regrouped](const QModelIndex &topLeft, const QModelIndex &, const QList<int> &) {
+                         regrouped.append(topLeft.row());
+                     });
+    const qint64 noon = QDateTime(QDate(2026, 9, 1), QTime(12, 0)).toMSecsSinceEpoch();
+    constexpr qint64 minute = 60 * 1000;
+    const auto by = [](const QString &id, const QString &sender, qint64 timestamp) {
+        return QVariantMap{{QStringLiteral("id"), id}, {QStringLiteral("kind"), QStringLiteral("text")},
+                           {QStringLiteral("from_me"), sender == QStringLiteral("me")},
+                           {QStringLiteral("sender_jid"), sender}, {QStringLiteral("timestamp"), timestamp}};
+    };
+    // Oldest first: "[" starts a group and "]" ends one.
+    const auto shape = [&groups] {
+        QString drawn;
+        for (int row = groups.count() - 1; row >= 0; --row) {
+            const auto shown = groups.data(groups.index(row, 0), MessageListModel::MessageRole).toMap();
+            drawn += (shown.value(QStringLiteral("starts_group")).toBool() ? QStringLiteral("[") : QString())
+                + shown.value(QStringLiteral("id")).toString()
+                + (shown.value(QStringLiteral("ends_group")).toBool() ? QStringLiteral("]") : QString());
+        }
+        return drawn;
+    };
+    const auto expect = [&](const QString &wanted, QList<int> rows, const QString &what) {
+        std::sort(regrouped.begin(), regrouped.end());
+        // A row whose date mark moved as well is reported for each.
+        regrouped.erase(std::unique(regrouped.begin(), regrouped.end()), regrouped.end());
+        require(shape() == wanted, QStringLiteral("%1: groups are %2, expected %3").arg(what, shape(), wanted));
+        require(regrouped == rows, QStringLiteral("%1: the wrong rows were reported").arg(what));
+        regrouped.clear();
+    };
+    const auto ann = QStringLiteral("ann@lid");
+    const auto bob = QStringLiteral("bob@lid");
+    const auto me = QStringLiteral("me");
+
+    groups.reset(QVariantList{by(QStringLiteral("a"), ann, noon), by(QStringLiteral("b"), ann, noon + minute),
+                              by(QStringLiteral("c"), bob, noon + 2 * minute), by(QStringLiteral("d"), bob, noon + 7 * minute),
+                              by(QStringLiteral("e"), bob, noon + 12 * minute + 1)});
+    regrouped.clear();
+    expect(QStringLiteral("[ab][cd][e]"), {}, QStringLiteral("a writer, and a pause over five minutes"));
+
+    groups.upsert(by(QStringLiteral("f"), bob, noon + 13 * minute));
+    expect(QStringLiteral("[ab][cd][ef]"), {1}, QStringLiteral("appending to a group"));
+    groups.upsert(by(QStringLiteral("g"), me, noon + 14 * minute));
+    expect(QStringLiteral("[ab][cd][ef][g]"), {}, QStringLiteral("appending another writer"));
+
+    // Late history lands between two messages that used to touch.
+    groups.upsert(by(QStringLiteral("x"), ann, noon + 3 * minute));
+    expect(QStringLiteral("[ab][c][x][d][ef][g]"), {3, 5}, QStringLiteral("splitting a group"));
+    // The same message, now known to be the other writer's.
+    groups.upsert(by(QStringLiteral("x"), bob, noon + 3 * minute));
+    expect(QStringLiteral("[ab][cxd][ef][g]"), {3, 4, 5}, QStringLiteral("a replacement that joins both sides"));
+    auto withBody = by(QStringLiteral("x"), bob, noon + 3 * minute);
+    withBody.insert(QStringLiteral("body"), QStringLiteral("edited"));
+    groups.upsert(withBody);
+    expect(QStringLiteral("[ab][cxd][ef][g]"), {4}, QStringLiteral("an edit inside a group"));
+
+    groups.setUnreadBoundary(QStringLiteral("x"), 2);
+    expect(QStringLiteral("[ab][c][xd][ef][g]"), {4, 5}, QStringLiteral("the unread divider"));
+    groups.setUnreadBoundary(QStringLiteral("x"), 3);
+    expect(QStringLiteral("[ab][c][xd][ef][g]"), {4}, QStringLiteral("a new unread count alone"));
+    groups.setUnreadBoundary(QStringLiteral("b"), 1);
+    expect(QStringLiteral("[a][b][cxd][ef][g]"), {4, 5, 6, 7}, QStringLiteral("a divider that moved"));
+    groups.setUnreadBoundary({}, 0);
+    expect(QStringLiteral("[ab][cxd][ef][g]"), {6, 7}, QStringLiteral("a divider that went away"));
+
+    groups.prepend({by(QStringLiteral("0"), bob, noon - 2 * minute), by(QStringLiteral("1"), ann, noon - minute)});
+    regrouped.removeAll(9); // The oldest row, which now carries the date.
+    expect(QStringLiteral("[0][1ab][cxd][ef][g]"), {7}, QStringLiteral("an older page that continues the group"));
+
+    auto notice = by(QStringLiteral("s"), QString(), noon + 15 * minute);
+    notice.insert(QStringLiteral("kind"), QStringLiteral("system"));
+    // This account is named by its phone here and by its LID there.
+    auto mine = by(QStringLiteral("h"), QStringLiteral("other-self@lid"), noon + 14 * minute + 1);
+    mine.insert(QStringLiteral("from_me"), true);
+    groups.reset(QVariantList{by(QStringLiteral("g"), me, noon + 14 * minute), mine, notice,
+                              by(QStringLiteral("t"), QString(), noon + 15 * minute + 1)});
+    regrouped.clear();
+    expect(QStringLiteral("[gh][s][t]"), {}, QStringLiteral("a system message, and this account's two addresses"));
+
+    const qint64 midnight = QDateTime(QDate(2026, 9, 2), QTime(0, 0)).toMSecsSinceEpoch();
+    groups.reset(QVariantList{by(QStringLiteral("y"), ann, midnight - minute), by(QStringLiteral("z"), ann, midnight + minute)});
+    regrouped.clear();
+    expect(QStringLiteral("[y][z]"), {}, QStringLiteral("midnight"));
 
     return passed ? EXIT_SUCCESS : EXIT_FAILURE;
 }

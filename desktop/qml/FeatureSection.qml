@@ -8,6 +8,7 @@ RowLayout {
     objectName: "featureSection"
 
     required property string section
+    property real listWidth: 360
     spacing: 0
     property string searchText: ""
     readonly property var filteredModel: {
@@ -94,10 +95,16 @@ RowLayout {
     }
 
     Rectangle {
-        Layout.preferredWidth: Math.max(360, Math.min(520, root.width * 0.30))
+        Layout.preferredWidth: root.listWidth
         Layout.fillHeight: true
-        color: Theme.surface
-        border.color: Theme.border
+        color: Theme.navigation
+
+        Rectangle {
+            anchors.right: parent.right
+            width: 1
+            height: parent.height
+            color: Theme.border
+        }
 
         ColumnLayout {
             anchors.fill: parent
@@ -106,14 +113,14 @@ RowLayout {
             RowLayout {
                 Layout.fillWidth: true
                 Layout.preferredHeight: 64
-                Layout.leftMargin: 18
-                Layout.rightMargin: 12
+                Layout.leftMargin: 16
+                Layout.rightMargin: 8
                 Label {
                     Layout.fillWidth: true
                     text: root.sectionTitle
                     color: Theme.text
-                    font.pixelSize: 22
-                    font.weight: Font.Bold
+                    font.pixelSize: Theme.fontLargeTitle
+                    font.weight: Font.DemiBold
                 }
                 ThemedToolButton {
                     id: sectionAddButton
@@ -132,7 +139,12 @@ RowLayout {
                         }
                         sectionAddMenu.toggleUnder(sectionAddButton)
                     }
-                    background: Rectangle { radius: 20; color: parent.hovered ? Theme.hoverRow : "transparent" }
+                    background: Rectangle {
+                        radius: width / 2
+                        color: parent.down ? Theme.navigationPressed : parent.hovered ? Theme.navigationHover : "transparent"
+                        border.width: parent.visualFocus ? 2 : 0
+                        border.color: Theme.primary
+                    }
                     ToolTip.visible: hovered
                     ToolTip.text: Accessible.name
                 }
@@ -141,22 +153,25 @@ RowLayout {
             Rectangle {
                 visible: root.section !== "profile"
                 Layout.fillWidth: true
-                Layout.preferredHeight: 64
-                color: Theme.surface
+                Layout.preferredHeight: 44
+                color: "transparent"
                 Rectangle {
-                    anchors.fill: parent
-                    anchors.leftMargin: 12
-                    anchors.rightMargin: 12
-                    anchors.topMargin: 8
-                    anchors.bottomMargin: 8
-                    radius: height / 2
-                    color: Theme.surfaceMuted
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.top: parent.top
+                    anchors.leftMargin: Theme.spacing
+                    anchors.rightMargin: Theme.spacing
+                    height: 36
+                    radius: Theme.radiusMedium
+                    color: Theme.input
+                    border.width: sectionSearch.activeFocus ? 2 : 1
+                    border.color: sectionSearch.activeFocus ? Theme.primary : Theme.border
                     TintedIcon {
                         anchors.left: parent.left
-                        anchors.leftMargin: 14
+                        anchors.leftMargin: 10
                         anchors.verticalCenter: parent.verticalCenter
-                        width: 18
-                        height: 18
+                        width: 16
+                        height: 16
                         source: "search.svg"
                         tint: Theme.icon
                     }
@@ -164,8 +179,12 @@ RowLayout {
                         id: sectionSearch
                         objectName: "featureSectionSearch"
                         anchors.fill: parent
-                        leftPadding: 42
+                        leftPadding: 34
                         rightPadding: 12
+                        topPadding: 0
+                        bottomPadding: 0
+                        verticalAlignment: TextInput.AlignVCenter
+                        font.pixelSize: Theme.fontControl
                         placeholderText: qsTr("Search")
                         color: Theme.text
                         background: Item {}
@@ -182,6 +201,8 @@ RowLayout {
                 visible: root.section !== "profile"
                 Layout.fillWidth: true
                 Layout.fillHeight: true
+                Layout.leftMargin: 8
+                Layout.rightMargin: 8
                 model: root.filteredModel
                 clip: true
                 reuseItems: true
@@ -189,17 +210,24 @@ RowLayout {
                 ScrollBar.vertical: OverlayScrollBar {}
                 delegate: ItemDelegate {
                     required property var modelData
+                    id: featureRow
                     width: ListView.view.width
-                    height: 84
-                    leftPadding: 16
-                    rightPadding: 16
-                    background: Rectangle { color: parent.hovered ? Theme.hoverRow : Theme.surface }
+                    height: 72
+                    leftPadding: 8
+                    rightPadding: 8
+                    background: Rectangle {
+                        radius: Theme.radiusMedium
+                        color: parent.down ? Theme.navigationPressed : parent.hovered ? Theme.navigationHover : "transparent"
+                        border.width: parent.visualFocus ? 2 : 0
+                        border.color: Theme.primary
+                    }
                     contentItem: RowLayout {
                         spacing: 12
                         Avatar {
-                            Layout.preferredWidth: 56
-                            Layout.preferredHeight: 56
-                            diameter: 56
+                            Layout.preferredWidth: 49
+                            Layout.preferredHeight: 49
+                            diameter: 49
+                            fill: featureRow.down ? Theme.surface : Theme.avatar
                             title: {
                                 if (root.section === "status") return modelData.sender_name || root.jidLabel(modelData.sender_jid)
 								if (root.section === "calls") return modelData.peer_name || root.jidLabel(modelData.peer_jid)
@@ -210,7 +238,7 @@ RowLayout {
                         ColumnLayout {
                             Layout.fillWidth: true
                             Layout.minimumWidth: 0
-                            spacing: 3
+                            spacing: 2
                             Label {
                                 objectName: "featureRowTitle"
                                 Layout.fillWidth: true
@@ -228,7 +256,7 @@ RowLayout {
                                     return modelData.name || qsTr("Unnamed")
                                 }
                                 color: root.section === "calls" && modelData.result === "missed" ? Theme.danger : Theme.text
-                                font.pixelSize: 16
+                                font.pixelSize: Theme.fontBody
                                 font.weight: Font.Medium
                                 elide: Text.ElideRight
                             }
@@ -245,8 +273,8 @@ RowLayout {
                                             : root.section === "channels"
                                                 ? root.oneLine(modelData.description) || qsTr("%1 followers").arg(modelData.subscriber_count || 0)
                                                 : root.oneLine(modelData.description) || qsTr("%1 participants").arg(modelData.participant_count || 0))
-                                color: Theme.textMuted
-                                font.pixelSize: 14
+                                color: featureRow.down ? Theme.text : Theme.textMuted
+                                font.pixelSize: Theme.fontControl
                                 elide: Text.ElideRight
                                 // A channel description carries its own line
                                 // breaks; without a cap the row grows past its
@@ -267,14 +295,19 @@ RowLayout {
                         ThemedToolButton {
                             objectName: "channelMuteButton"
                             visible: root.section === "channels"
-                            Layout.preferredWidth: 36
-                            Layout.preferredHeight: 36
+                            Layout.preferredWidth: 32
+                            Layout.preferredHeight: 32
                             iconSource: Qt.resolvedUrl("icons/mute.svg")
                             iconSize: 17
                             iconTint: modelData.muted ? Theme.primary : Theme.icon
                             Accessible.name: modelData.muted ? qsTr("Unmute channel") : qsTr("Mute channel")
                             onClicked: backend.setChannelMuted(modelData.jid, !modelData.muted)
-                            background: Rectangle { radius: 18; color: parent.hovered ? Theme.hoverRow : "transparent" }
+                            background: Rectangle {
+                                radius: width / 2
+                                color: parent.hovered ? Theme.navigationPressed : "transparent"
+                                border.width: parent.visualFocus ? 2 : 0
+                                border.color: Theme.primary
+                            }
                             ToolTip.visible: hovered
                             ToolTip.text: Accessible.name
                         }
@@ -288,9 +321,9 @@ RowLayout {
                             onClicked: backend.setChannelFollowed(modelData.jid, false)
                             background: Rectangle {
                                 radius: 16
-                                color: leaveChannel.hovered ? Theme.hoverRow : "transparent"
-                                border.width: 1
-                                border.color: Theme.border
+                                color: leaveChannel.hovered ? Theme.surface : "transparent"
+                                border.width: leaveChannel.visualFocus ? 2 : 1
+                                border.color: leaveChannel.visualFocus ? Theme.primary : Theme.border
                             }
                             contentItem: Label {
                                 id: leaveLabel
@@ -358,16 +391,23 @@ RowLayout {
                         model: [
                             {title: qsTr("Account"), subtitle: qsTr("Security and linked-device identity")},
                             {title: qsTr("Privacy"), subtitle: qsTr("Contacts and blocked messages")},
-                            {title: qsTr("Chats"), subtitle: qsTr("Theme, wallpaper and history")},
+                            {title: qsTr("Chats"), subtitle: qsTr("Theme and history")},
                             {title: qsTr("Notifications"), subtitle: qsTr("Messages, groups and calls")}
                         ]
                         ItemDelegate {
                             required property var modelData
                             Layout.fillWidth: true
-                            Layout.preferredHeight: 72
-                            leftPadding: 22
-                            rightPadding: 22
-                            background: Rectangle { color: parent.hovered ? Theme.hoverRow : Theme.surface }
+                            Layout.leftMargin: 8
+                            Layout.rightMargin: 8
+                            Layout.preferredHeight: 56
+                            leftPadding: 12
+                            rightPadding: 12
+                            background: Rectangle {
+                                radius: Theme.radiusMedium
+                                color: parent.down ? Theme.navigationPressed : parent.hovered ? Theme.navigationHover : "transparent"
+                                border.width: parent.visualFocus ? 2 : 0
+                                border.color: Theme.primary
+                            }
                             contentItem: Column {
                                 spacing: 3
                                 Label { text: modelData.title; color: Theme.text; font.pixelSize: 15 }
@@ -406,9 +446,10 @@ RowLayout {
             Label {
                 width: parent.width
                 text: root.emptyTitle
+                wrapMode: Text.Wrap
                 color: Theme.text
-                font.pixelSize: 28
-                font.weight: Font.Light
+                font.pixelSize: Theme.fontLargeTitle
+                font.weight: Font.DemiBold
                 horizontalAlignment: Text.AlignHCenter
             }
             Label {

@@ -13,9 +13,9 @@ ItemDelegate {
     implicitHeight: Math.max(subtitle ? 72 : 64, row.implicitHeight + 24)
     Accessible.name: text + (subtitle ? ". " + subtitle : "")
     background: Rectangle {
-        radius: 10
+        radius: Theme.radiusMedium
         color: root.down ? Theme.pressedRow : root.hovered ? Theme.hoverRow : "transparent"
-        border.width: root.activeFocus ? 1 : 0
+        border.width: root.visualFocus ? 2 : 0
         border.color: Theme.primary
     }
     contentItem: RowLayout {

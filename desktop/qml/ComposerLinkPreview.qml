@@ -15,7 +15,7 @@ Rectangle {
 
     visible: hasPreview
     implicitHeight: visible ? (hasThumbnail ? 132 : 94) : 0
-    radius: 10
+    radius: Theme.radiusMedium
     color: Theme.composer
     border.color: Theme.border
     clip: true
@@ -47,7 +47,7 @@ Rectangle {
             width: parent.width
             text: root.preview ? root.preview.title || "" : ""
             color: Theme.text
-            font.pixelSize: 14
+            font.pixelSize: Theme.fontControl
             font.weight: Font.DemiBold
             elide: Text.ElideRight
             maximumLineCount: 2
@@ -58,7 +58,7 @@ Rectangle {
             visible: text !== ""
             text: root.preview ? root.preview.description || "" : ""
             color: Theme.textMuted
-            font.pixelSize: 12
+            font.pixelSize: Theme.fontSmall
             elide: Text.ElideRight
             maximumLineCount: 2
             wrapMode: Text.Wrap
@@ -70,7 +70,7 @@ Rectangle {
                 return raw.replace(/^[a-z]+:\/\//i, "").split("/")[0].replace(/^www\./i, "")
             }
             color: Theme.textMuted
-            font.pixelSize: 12
+            font.pixelSize: Theme.fontSmall
             elide: Text.ElideRight
         }
     }
@@ -88,6 +88,5 @@ Rectangle {
         iconSize: 18
         Accessible.name: qsTr("Remove link preview")
         onClicked: root.dismissed()
-        background: Rectangle { radius: 18; color: parent.hovered ? Theme.hoverRow : "transparent" }
     }
 }

@@ -14,7 +14,7 @@ Popup {
     implicitHeight: menuColumn.implicitHeight + topPadding + bottomPadding
     height: viewportItem && viewportItem.height > 0
         ? Math.min(implicitHeight, Math.max(1, viewportItem.height - 16)) : implicitHeight
-    padding: 5
+    padding: Theme.spacingSmall
     modal: false
     focus: true
     closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
@@ -164,19 +164,17 @@ Popup {
     background: Item {
         Rectangle {
             anchors.fill: parent
-            anchors.leftMargin: 2
-            anchors.topMargin: 4
-            color: Theme.dark ? "#52000000" : "#26000000"
-            radius: 9
+            anchors.topMargin: 2
+            anchors.bottomMargin: -3
+            color: Theme.dark ? "#52000000" : "#1A000000"
+            radius: Theme.radiusMedium
         }
         Rectangle {
             anchors.fill: parent
-            anchors.rightMargin: 2
-            anchors.bottomMargin: 4
             color: Theme.surfaceRaised
             border.color: Theme.border
             border.width: 1
-            radius: 9
+            radius: Theme.radiusMedium
         }
     }
 

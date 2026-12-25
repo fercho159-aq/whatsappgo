@@ -23,12 +23,9 @@ T.Button {
 
     contentItem: Label {
         text: root.text
-        color: root.selected ? Theme.filterChipSelectedText : Theme.textMuted
-        // Measured from the live client: 13.33 px at regular weight in both
-        // states. The chip does not gain weight when it is selected; the filled
-        // pill is what marks the selection.
-        font.pixelSize: 13
-        font.weight: Font.Normal
+        color: root.selected ? Theme.primaryContainerText : root.down || root.hovered ? Theme.text : Theme.textMuted
+        // The filled pill marks the selection; the weight does not change.
+        font.pixelSize: Theme.fontControl
         horizontalAlignment: Text.AlignHCenter
         verticalAlignment: Text.AlignVCenter
         elide: Text.ElideNone
@@ -38,12 +35,10 @@ T.Button {
         radius: height / 2
         color: root.selected
             ? Theme.primaryContainer
-            : root.down ? Theme.pressedRow
-            : root.hovered || root.activeFocus ? Theme.hoverRow
-            : Theme.surface
-        // The live client outlines both states with the same hairline; only the
-        // fill distinguishes a selected filter.
-        border.width: root.activeFocus ? 2 : 1
-        border.color: root.activeFocus ? Theme.primary : Theme.filterChipBorder
+            : root.down ? Theme.navigationPressed
+            : root.hovered ? Theme.navigationSelected
+            : Theme.navigationHover
+        border.width: root.activeFocus ? 2 : 0
+        border.color: Theme.primary
     }
 }

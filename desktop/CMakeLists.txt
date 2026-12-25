@@ -7,6 +7,15 @@ set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTORCC ON)
 
 find_package(Qt6 6.5 REQUIRED COMPONENTS Core Gui Widgets Quick QuickControls2 Network Multimedia Svg)
+# Unset, the program is built for the macOS of the machine that compiled it and
+# refuses to start on any older one. Qt's own minimum is the honest answer;
+# releases of Qt that do not state it run on macOS 12.
+if(APPLE AND NOT CMAKE_OSX_DEPLOYMENT_TARGET)
+    get_target_property(CMAKE_OSX_DEPLOYMENT_TARGET Qt6::Core QT_DARWIN_MIN_DEPLOYMENT_TARGET)
+    if(NOT CMAKE_OSX_DEPLOYMENT_TARGET)
+        set(CMAKE_OSX_DEPLOYMENT_TARGET 12.0)
+    endif()
+endif()
 # WhatsApp sends an animated sticker as an animated WebP, which no Qt image
 # plugin decodes: the client decodes it itself through libwebp, and without
 # the library it can only show a still frame and say animated stickers are
@@ -310,7 +319,9 @@ qt_add_qml_module(whatsappgo
         qml/icons/volume-off.svg
         qml/icons/fullscreen.svg
         qml/icons/chats.svg
+        qml/icons/eraser.svg
         qml/icons/sun.svg
+        qml/icons/timer.svg
         qml/icons/moon.svg
         qml/icons/phone.svg
         qml/icons/video.svg
@@ -328,7 +339,6 @@ qt_add_qml_module(whatsappgo
         qml/icons/view-once.svg
         qml/icons/chevron-right.svg
         qml/icons/plus.svg
-        qml/assets/chat-background.png
 )
 
 # The generated QML type registration includes <videosurface.h> by name.
@@ -382,13 +392,18 @@ set_target_properties(whatsappgo PROPERTIES
 
 if(APPLE)
     enable_language(OBJCXX)
-    target_sources(whatsappgo PRIVATE src/macnotifier.h src/macnotifier.mm)
-    set_source_files_properties(src/macnotifier.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc;-std=c++20")
-    target_link_libraries(whatsappgo PRIVATE "-framework Foundation")
+    target_sources(whatsappgo PRIVATE src/macnotifier.h src/macnotifier.mm src/macwindow.h src/macwindow.mm)
+    set_source_files_properties(src/macnotifier.mm src/macwindow.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc;-std=c++20")
+    target_link_libraries(whatsappgo PRIVATE "-framework AppKit" "-framework Foundation")
     # Without this the Dock and Finder show a blank icon while it is closed.
     target_sources(whatsappgo PRIVATE ../packaging/macos/whatsappgo.icns)
     set_source_files_properties(../packaging/macos/whatsappgo.icns PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
-    set_target_properties(whatsappgo PROPERTIES MACOSX_BUNDLE_ICON_FILE whatsappgo.icns)
+    # Qt links its microphone permission support only when this file says why
+    # the microphone is used; macOS ends a program that opens it without that.
+    set_target_properties(whatsappgo PROPERTIES
+        MACOSX_BUNDLE_ICON_FILE whatsappgo.icns
+        MACOSX_BUNDLE_INFO_PLIST ${CMAKE_CURRENT_SOURCE_DIR}/../packaging/macos/Info.plist.in
+    )
     # Inside the bundle the daemon sits beside the client in Contents/MacOS,
     # which is the first place daemonExecutable() looks.
     install(TARGETS whatsappgo BUNDLE DESTINATION .)
@@ -733,6 +748,12 @@ if(BUILD_TESTING)
     # started running this suite.
     set_tests_properties(desktop-schedule-send desktop-channel-posts desktop-voice-seek
         PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+    if(APPLE)
+        # AVFoundation answers through the main run loop, which the offscreen
+        # platform does not run: no file is ever measured there. This test
+        # shows no window, so it uses the real platform.
+        set_tests_properties(desktop-voice-seek PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=cocoa")
+    endif()
     add_test(NAME desktop-prompt-choices COMMAND whatsappgo --prompt-choices-test)
     add_test(NAME desktop-interactive-methods COMMAND whatsappgo --interactive-methods-test)
     set_tests_properties(desktop-prompt-choices PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
@@ -919,4 +940,30 @@ if(BUILD_TESTING)
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen;XDG_DATA_HOME=${CMAKE_BINARY_DIR}/lifecycle-data;XDG_CACHE_HOME=${CMAKE_BINARY_DIR}/lifecycle-cache;XDG_CONFIG_HOME=${CMAKE_BINARY_DIR}/lifecycle-config;XDG_RUNTIME_DIR=${WHATSAPPGO_TEST_RUNTIME_BASE}/lc"
         TIMEOUT 10
     )
+
+    # Without these a test reads and writes the settings, cache and daemon of
+    # whoever runs it. Applied last and to every test, so a new one is isolated
+    # too; a test that already names its own directory keeps it. macOS finds
+    # its standard folders through CFFIXED_USER_HOME, not HOME.
+    get_property(whatsappgo_tests DIRECTORY PROPERTY TESTS)
+    set(whatsappgo_test_index 0)
+    foreach(whatsappgo_test IN LISTS whatsappgo_tests)
+        math(EXPR whatsappgo_test_index "${whatsappgo_test_index} + 1")
+        set(whatsappgo_test_home "${CMAKE_CURRENT_BINARY_DIR}/test-home/${whatsappgo_test}")
+        file(MAKE_DIRECTORY "${whatsappgo_test_home}")
+        get_property(whatsappgo_test_env TEST ${whatsappgo_test} PROPERTY ENVIRONMENT)
+        foreach(whatsappgo_default IN ITEMS
+                "HOME=${whatsappgo_test_home}"
+                "CFFIXED_USER_HOME=${whatsappgo_test_home}"
+                "XDG_DATA_HOME=${whatsappgo_test_home}/data"
+                "XDG_CACHE_HOME=${whatsappgo_test_home}/cache"
+                "XDG_CONFIG_HOME=${whatsappgo_test_home}/config"
+                "XDG_RUNTIME_DIR=${WHATSAPPGO_TEST_RUNTIME_BASE}/${whatsappgo_test_index}")
+            string(REGEX MATCH "^[A-Z_]+=" whatsappgo_name "${whatsappgo_default}")
+            if(NOT ";${whatsappgo_test_env}" MATCHES ";${whatsappgo_name}")
+                list(APPEND whatsappgo_test_env "${whatsappgo_default}")
+            endif()
+        endforeach()
+        set_property(TEST ${whatsappgo_test} PROPERTY ENVIRONMENT "${whatsappgo_test_env}")
+    endforeach()
 endif()

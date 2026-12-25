@@ -34,7 +34,7 @@ WhatsAppDialog {
         model: root.messages
         delegate: Rectangle {
             Layout.fillWidth: true
-            radius: 8
+            radius: Theme.radiusMedium
             color: Theme.surfaceMuted
             implicitHeight: row.implicitHeight + 20
 
@@ -83,10 +83,10 @@ WhatsAppDialog {
                     Accessible.name: qsTr("Cancel this message")
                     onClicked: root.cancelRequested(String(modelData.id || ""))
                     background: Rectangle {
-                        radius: 16
+                        radius: Theme.radiusSmall
                         color: parent.hovered ? Theme.hoverRow : "transparent"
-                        border.color: Theme.border
-                        border.width: 1
+                        border.color: parent.visualFocus ? Theme.primary : Theme.border
+                        border.width: parent.visualFocus ? 2 : 1
                     }
                     contentItem: Label {
                         id: cancelRowLabel

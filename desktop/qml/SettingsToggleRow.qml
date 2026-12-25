@@ -14,9 +14,9 @@ ItemDelegate {
     property bool on: false
     signal switched(bool value)
 
-    implicitHeight: Math.max(root.description === "" ? 56 : 72,
+    implicitHeight: Math.max(root.description === "" ? 44 : 56,
         titleLabel.implicitHeight + (root.description ? detailLabel.implicitHeight + 2 : 0)
-        + topPadding + bottomPadding + 20)
+        + topPadding + bottomPadding + 16)
     opacity: enabled ? 1 : 0.5
     focusPolicy: Qt.StrongFocus
     Accessible.role: Accessible.CheckBox
@@ -26,15 +26,24 @@ ItemDelegate {
     onClicked: root.switched(!root.on)
 
     background: Rectangle {
+        radius: Theme.radiusSmall
         border.width: root.visualFocus ? 2 : 0
         border.color: Theme.primary
-        color: root.down ? Theme.pressedRow : root.hovered ? Theme.hoverRow : "transparent"
+        color: root.down ? Theme.pressedRow : root.hovered ? Theme.selectedRow : "transparent"
+        // A hairline above every row but the first of its card.
+        Rectangle {
+            visible: root.y > 0
+            x: Theme.spacingMedium
+            width: parent.width - 2 * x
+            height: 1
+            color: Theme.border
+        }
     }
 
     contentItem: RowLayout {
-        spacing: 16
+        spacing: Theme.spacingMedium
         ColumnLayout {
-            Layout.leftMargin: 22
+            Layout.leftMargin: Theme.spacingMedium
             Layout.fillWidth: true
             spacing: 2
             Label {
@@ -43,7 +52,7 @@ ItemDelegate {
                 text: root.text
                 textFormat: Text.PlainText
                 color: Theme.text
-                font.pixelSize: 15
+                font.pixelSize: Theme.fontBody
                 wrapMode: Text.Wrap
             }
             Label {
@@ -52,19 +61,20 @@ ItemDelegate {
                 visible: root.description !== ""
                 text: root.description
                 textFormat: Text.PlainText
-                color: Theme.textMuted
-                font.pixelSize: 13
+                color: Theme.dark && root.hovered ? Theme.text : Theme.textMuted
+                font.pixelSize: Theme.fontSmall
                 wrapMode: Text.Wrap
             }
         }
         Rectangle {
-            Layout.rightMargin: 22
-            Layout.preferredWidth: 40
+            Layout.rightMargin: Theme.spacingMedium
+            Layout.preferredWidth: 38
             Layout.preferredHeight: 22
             radius: 11
             color: root.on ? Theme.primary : Theme.surfaceMuted
             border.width: root.on ? 0 : 1
-            border.color: Theme.border
+            // The off track is the card's own shade, so its outline carries it.
+            border.color: Theme.textMuted
             Rectangle {
                 width: 18
                 height: 18

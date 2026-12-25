@@ -7,6 +7,7 @@ Item {
     property url source
     property int itemCount: 1
     property int diameter: 58
+    property alias fill: inner.fill
 
     implicitWidth: diameter
     implicitHeight: diameter
@@ -40,6 +41,7 @@ Item {
     }
 
     Avatar {
+        id: inner
         anchors.centerIn: parent
         diameter: root.diameter - 10
         title: root.title

@@ -4856,6 +4856,19 @@ bool RpcClient::isClipboardFile(const QString &path) const
 	return QFileInfo(path).absoluteFilePath().startsWith(directory);
 }
 
+QStringList RpcClient::clipboardFiles() const
+{
+	QStringList files;
+	const auto *data = QGuiApplication::clipboard()->mimeData();
+	if (data == nullptr)
+		return files;
+	for (const auto &url : data->urls()) {
+		if (url.isLocalFile())
+			files.append(url.toString());
+	}
+	return files;
+}
+
 QString RpcClient::prepareClipboardImage()
 {
 	const auto image = QGuiApplication::clipboard()->image();

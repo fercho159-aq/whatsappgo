@@ -54,7 +54,10 @@ if [[ -n "${MACOS_SIGN_IDENTITY:-}" ]]; then
     codesign --force --options runtime --timestamp \
              --sign "${MACOS_SIGN_IDENTITY}" "${app}/Contents/MacOS/${helper}"
   done
+  # The hardened runtime refuses the microphone without this entitlement,
+  # whatever the reader answers when macOS asks.
   codesign --force --deep --options runtime --timestamp \
+           --entitlements "${project_root}/packaging/macos/entitlements.plist" \
            --sign "${MACOS_SIGN_IDENTITY}" "${app}"
   codesign --verify --deep --strict --verbose=2 "${app}"
 else

@@ -76,21 +76,21 @@ Rectangle {
 
                 ThemedToolButton {
                     objectName: "messageInfoCloseButton"
-                    Layout.preferredWidth: 48
-                    Layout.preferredHeight: 48
+                    Layout.preferredWidth: 40
+                    Layout.preferredHeight: 40
                     iconSource: Qt.resolvedUrl("icons/close.svg")
                     iconSize: 22
                     Accessible.name: qsTr("Close message info")
                     onClicked: root.closeRequested()
-                    background: Rectangle { radius: 24; color: parent.hovered ? Theme.hoverRow : "transparent" }
+                    background: Rectangle { radius: width / 2; color: parent.down ? Theme.pressedRow : parent.hovered ? Theme.hoverRow : "transparent"; border.width: parent.visualFocus ? 2 : 0; border.color: Theme.primary }
                 }
 
                 Label {
                     Layout.fillWidth: true
                     text: qsTr("Message info")
                     color: Theme.text
-                    font.pixelSize: 18
-                    font.weight: Font.Medium
+                    font.pixelSize: Theme.fontTitle
+                    font.weight: Font.DemiBold
                 }
             }
 
@@ -119,13 +119,6 @@ Rectangle {
                     height: Math.max(160, messagePreview.implicitHeight + 40)
                     color: Theme.chatBackground
                     clip: true
-
-                    Image {
-                        anchors.fill: parent
-                        source: Qt.resolvedUrl("assets/chat-background.png")
-                        fillMode: Image.Tile
-                        opacity: Theme.patternOpacity
-                    }
 
                     MessageDelegate {
                         id: messagePreview

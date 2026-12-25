@@ -112,6 +112,7 @@ Rectangle {
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.margins: 12
+        anchors.leftMargin: Math.max(12, Window.window ? Window.window.windowButtonsWidth || 0 : 0)
         Label { Layout.fillWidth: true; text: root.title; color: "white"; elide: Text.ElideRight; textFormat: Text.PlainText }
         // Saves a copy to Downloads, as the photo viewer's Download does.
         ThemedToolButton {

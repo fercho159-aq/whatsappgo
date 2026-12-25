@@ -14,7 +14,7 @@ ItemDelegate {
     property string emptyValueLabel: qsTr("Unknown")
     signal choiceSelected(string choice)
 
-    implicitHeight: 56
+    implicitHeight: 44
     opacity: enabled ? 1 : 0.5
     focusPolicy: Qt.StrongFocus
     Accessible.name: text
@@ -30,28 +30,43 @@ ItemDelegate {
     }
 
     background: Rectangle {
-        color: root.down ? Theme.pressedRow : root.hovered ? Theme.hoverRow : "transparent"
-        radius: 10
+        color: root.down ? Theme.pressedRow : root.hovered ? Theme.selectedRow : "transparent"
+        radius: Theme.radiusSmall
         border.width: root.visualFocus ? 2 : 0
         border.color: Theme.primary
+        // A hairline above every row but the first of its card.
+        Rectangle {
+            visible: root.y > 0
+            x: Theme.spacingMedium
+            width: parent.width - 2 * x
+            height: 1
+            color: Theme.border
+        }
     }
 
     contentItem: RowLayout {
-        spacing: 16
+        spacing: Theme.spacingMedium
         Label {
-            Layout.leftMargin: 22
+            Layout.leftMargin: Theme.spacingMedium
             Layout.fillWidth: true
             text: root.text
             color: Theme.text
-            font.pixelSize: 15
+            font.pixelSize: Theme.fontBody
             elide: Text.ElideRight
         }
         Label {
             objectName: "settingsChoiceValue"
-            Layout.rightMargin: 22
             text: root.valueLabel
-            color: Theme.textMuted
-            font.pixelSize: 14
+            color: Theme.dark && root.hovered ? Theme.text : Theme.textMuted
+            font.pixelSize: Theme.fontControl
+        }
+        TintedIcon {
+            Layout.preferredWidth: 16
+            Layout.preferredHeight: 16
+            Layout.leftMargin: -Theme.spacing
+            Layout.rightMargin: Theme.spacingMedium
+            source: Qt.resolvedUrl("icons/chevron-down.svg")
+            tint: Theme.dark && root.hovered ? Theme.text : Theme.textMuted
         }
     }
 

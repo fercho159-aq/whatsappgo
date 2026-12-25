@@ -1,37 +1,60 @@
 # Desktop application override
 
 This file is the authoritative visual specification for the native desktop
-client and overrides the generic product palette in `../MASTER.md`. The current
-installed WhatsApp Web PWA is the density and interaction reference; dimensions
-were measured at a `1007 × 686` viewport with DPR `1.25` on 2026-09-03.
-WhatsAppGo retains its own name and green identity and does not copy private web
-implementation details.
+client and overrides the generic product palette in `../MASTER.md`. The layout
+follows the conventions of Apple's Messages on macOS: a quiet grey sidebar, a
+plain conversation surface, grouped bubbles and a capsule composer. The green is
+WhatsAppGo's own, and WhatsApp behaviour (per-message times and receipts,
+reactions, quotes) is unchanged. macOS is the platform this is verified on.
 
 ## Tokens
 
 | Role | Light | Dark |
 | --- | --- | --- |
-| Primary | `#1DAA61` | `#00A884` |
-| Primary container | `#D9FDD3` | `#005C4B` |
-| App surface | `#FFFFFF` | `#111B21` |
-| Navigation rail | `#F7F5F3` | `#111B21` |
-| Header/composer | `#FFFFFF` | `#202C33` |
-| Muted/search surface | `#F6F5F4` | `#2A3942` |
-| Chat canvas | `#F5F1EB` | `#0B141A` |
-| Empty conversation | `#F7F5F3` | `#0B141A` |
-| Primary text | `#0A0A0A` | `#E9EDEF` |
-| Muted text | `#54545A` | `#8696A0` |
-| Border | `#DDDAD6` | `#2A3942` |
-| Read receipt | `#53BDEB` | `#53BDEB` |
-| Danger | `#EA0038` | `#F15C6D` |
+| Primary / label on primary | `#0E7A42` / `#FFFFFF` | `#30D158` / `#06210F` |
+| Primary container / its text | `#D8F0E1` / `#0A3D22` | `#17402A` / `#D6F5E3` |
+| Surface, chat canvas, composer | `#FFFFFF` | `#1C1C1E` |
+| Navigation rail and sidebar | `#F2F2F7` | `#242426` |
+| Raised surface (menus, dialogs) | `#FFFFFF` | `#2C2C2E` |
+| Incoming bubble | `#E9E9EB` | `#2C2C2E` |
+| Outgoing bubble | `#0E7A42` | `#0E7A42` |
+| Primary text / muted text | `#0A0A0A` / `#5F5F64` | `#F2F2F7` / `#A1A1A8` |
+| Hover / selected / pressed row | `#E8E8ED` / `#DCDCE1` / `#D1D1D6` | `#2F2F32` / `#3A3A3C` / `#48484A` |
+| Border | `#D1D1D6` | `#3A3A3C` |
+| Danger | `#C50014` | `#FF8A84` |
 
-Use `Theme.qml` semantic tokens in QML rather than repeating literal colors.
-The light selected-filter treatment is `#D9FDD3` with `#008069` text. Use the
-bundled Roboto font and Lucide line icons, with a visible keyboard focus ring on
-every interactive control. Lucide uses a 24-unit view box, 2-unit rounded stroke,
-and each component's existing glyph size; do not enlarge the hit target's glyph
-to fill its padding. Render through `TintedIcon` with theme tinting in both
-themes. Keep the app logo, status rings and delivery/read marks distinct.
+Anything drawn on the outgoing bubble uses the `outgoing*` tokens
+(`outgoingText`, `outgoingTextMuted`, `outgoingLink`, `outgoingInset`,
+`outgoingReadReceipt`), never `text`, `textMuted`, `primary` or `link`. Labels on
+a `primary` fill use `primaryText`, which is dark in the dark theme. Muted text on
+a selected or pressed row in the dark theme uses `text`.
+
+- Contrast: 4.5:1 for text, 3:1 for icons, marks and focus rings.
+- Radii: `radiusSmall` 6 (controls), `radiusMedium` 10 (rows, cards, fields,
+  menus), `radiusLarge` 18 (bubbles, dialogs). Capsules use `height / 2`.
+- Spacing: a 4 px grid through the `spacing*` tokens (4, 8, 12, 16, 24).
+- Type: `fontMeta` 11, `fontSmall` 12, `fontControl` 13, `fontBody` 15,
+  `fontTitle` 17, `fontLargeTitle` 22. Emphasis by weight before size.
+- Faces: the system font and Apple Color Emoji on macOS, bundled Roboto and Noto
+  elsewhere.
+- Icons: Lucide line icons through `TintedIcon`, tinted by theme.
+- States: every control has distinct hover, pressed, disabled and keyboard-focus
+  states. The focus ring is 2 px `primary`. Pointer targets are at least 32 px
+  even when the glyph is smaller.
+- Shortcut text shows `Theme.commandKey`, so macOS readers see ⌘.
+
+## Conversation
+
+- Bubbles: radius 18 (never more than half the height), no border, 12 px side
+  padding. A curved tail at the bottom, on the last bubble of a group only.
+- A group is consecutive messages by one writer, on one day, no more than five
+  minutes apart, not split by a system message or the unread divider
+  (`starts_group`, `ends_group` from `MessageListModel`). 2 px within a group,
+  8 px between groups. The writer's name shows on the first bubble only.
+- Date separator: centred 12 px muted semibold text, no pill.
+- The canvas is plain. There is no wallpaper.
+- Composer: attach as a round button outside the capsule, 1 px border, a round
+  green send button inside it.
 
 ## Measured desktop geometry
 
@@ -41,12 +64,13 @@ themes. Keep the app logo, status rings and delivery/read marks distinct.
 | Rail action | `40 × 40 px` |
 | Sidebar, conversation, drawer, media, and feature headers | `64 px` high |
 | Chat filter strip | `42 px` high |
-| Filter chip | `32 px` high |
+| Search field | `36 px` high, radius 10 |
+| Filter chip | `32 px` high, no border |
 | Archived row | `49 px` high |
 | Chat row | `72 px` high |
 | Chat avatar | approximately `49 × 49 px` |
 | General menu row | `36 px` high |
-| App menu | `229 px` wide |
+| App menu | `280 px` wide |
 | Chat context menu | `238 px` wide |
 | Message menu | `196 px` wide |
 | Attachment menu | `154 px` wide; eight `35 px` rows |
@@ -60,7 +84,7 @@ themes. Keep the app logo, status rings and delivery/read marks distinct.
 | Document bubble | `336 px` maximum outer width; `4 px` horizontal card gutter |
 | Document card | Up to `328 px` wide, at least `66 px` high; grows for two-line names; `24 × 28 px` filled type badge; filename `14 px`, details `11 px` |
 | Jump to latest | `44 × 44 px` circle, `22 px` down-chevron; `16 px` from the viewport's right edge and `12 px` above its bottom |
-| Unread divider | Full-width `44 px` faint band, centered `32 px` rounded pill, `12 px` semibold label; `8 px` gap before the message |
+| Unread divider | `44 px` slot, centered `24 px` rounded pill, `12 px` semibold label; `8 px` gap before the message |
 
 These values are component baselines, not permission to hard-code unrelated
 layouts. Preserve relative density when a platform font or scale factor changes.
@@ -86,9 +110,6 @@ treatment, and the full-size viewer is not limited by the chat preview cap.
   must never cut off the final action.
 - Keep `40 px` rail actions and larger invisible pointer targets where needed;
   the visible message-hover chrome remains compact and transparent.
-- The chat wallpaper appears only behind an open conversation. Empty content
-  areas use the solid empty surface. Light-mode pattern contrast remains lower
-  than the message content; dark mode uses its own calibrated opacity.
 
 ## Interaction rules
 
@@ -118,7 +139,7 @@ treatment, and the full-size viewer is not limited by the chat preview cap.
   default available in Settings.
 
 - Group name/description edit actions sit next to the copy actions: 14 px
-  Lucide pencils inside 28 px keyboard-focusable targets, shown only when live
+  Lucide pencils inside 32 px keyboard-focusable targets, shown only when live
   permissions allow editing. Editors use the existing semantic colors and
   confirmation buttons. Keep description scrolling inside the modal so Save
   remains visible. Errors retain the draft; Escape restores group-info focus.

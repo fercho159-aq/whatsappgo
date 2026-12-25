@@ -33,7 +33,7 @@ Item {
     Flickable {
         id: filterFlick
         anchors.fill: parent
-        contentWidth: filterRow.width + 24
+        contentWidth: filterRow.width + 16
         contentHeight: height
         flickableDirection: Flickable.HorizontalFlick
         boundsBehavior: Flickable.StopAtBounds
@@ -41,7 +41,7 @@ Item {
 
         Row {
             id: filterRow
-            x: 12
+            x: 8
             anchors.verticalCenter: parent.verticalCenter
             spacing: 8
 
@@ -98,12 +98,11 @@ Item {
                 onClicked: collapsed ? filterMenu.open() : root.newListRequested()
                 background: Rectangle {
                     radius: width / 2
-                    color: parent.down ? Theme.pressedRow
-                        : parent.hovered || parent.activeFocus ? Theme.hoverRow
-                        : Theme.surface
-                    border.width: parent.activeFocus ? 2 : 1
-                    border.color: parent.activeFocus ? Theme.primary
-                        : Theme.dark ? "#3B4A54" : "#D1D7DB"
+                    color: parent.down ? Theme.navigationPressed
+                        : parent.hovered ? Theme.navigationSelected
+                        : Theme.navigationHover
+                    border.width: parent.activeFocus ? 2 : 0
+                    border.color: Theme.primary
                 }
             }
         }

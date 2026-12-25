@@ -54,12 +54,12 @@ Popup {
     anchors.centerIn: parent
     width: Math.min(520, parent ? parent.width - 32 : 520)
     height: Math.min(600, parent ? parent.height - 32 : 600)
-    padding: 20
+    padding: Theme.spacingXLarge
     modal: true
     focus: true
     closePolicy: Popup.NoAutoClose
     Overlay.modal: Rectangle { color: Theme.dark ? "#B3000000" : "#99000000" }
-    background: Rectangle { color: Theme.surface; radius: 12; border.color: Theme.border }
+    background: Rectangle { color: Theme.surfaceRaised; radius: Theme.radiusLarge; border.color: Theme.border }
 
     onAboutToShow: {
         returnFocus = parent && parent.Window.window ? parent.Window.window.activeFocusItem : null
@@ -135,8 +135,8 @@ Popup {
             Layout.fillWidth: true
             text: root.reviewing ? qsTr("New group") : qsTr("Add group members")
             color: Theme.text
-            font.pixelSize: 20
-            font.weight: Font.Medium
+            font.pixelSize: Theme.fontTitle
+            font.weight: Font.DemiBold
         }
         Label {
             Layout.fillWidth: true
@@ -233,7 +233,7 @@ Popup {
                     color: parent.selected ? Theme.selectedRow : parent.hovered ? Theme.hoverRow : "transparent"
                     border.color: Theme.primary
                     border.width: parent.activeFocus ? 2 : 0
-                    radius: 8
+                    radius: Theme.radiusMedium
                 }
                 contentItem: RowLayout {
                     spacing: 10

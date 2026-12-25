@@ -82,7 +82,7 @@ Column {
                 Accessible.name: qsTr("Search group members")
                 enabled: root.members.length > 0
                 onClicked: root.actionRequested("members", {})
-                background: Rectangle { radius: 20; color: parent.hovered ? Theme.hoverRow : "transparent" }
+                background: Rectangle { radius: width / 2; color: parent.down ? Theme.pressedRow : parent.hovered ? Theme.hoverRow : "transparent"; border.width: parent.visualFocus ? 2 : 0; border.color: Theme.primary }
             }
         }
         Label {
@@ -128,7 +128,7 @@ Column {
     GroupInfoRow { objectName: "groupAddToListRow"; text: qsTr("Add to list"); iconSource: Qt.resolvedUrl("icons/sort.svg"); onClicked: root.actionRequested("list", {}) }
     GroupInfoRow { text: root.chat.archived ? qsTr("Restore from archive") : qsTr("Archive chat"); iconSource: Qt.resolvedUrl("icons/archive.svg"); onClicked: root.actionRequested("archive", {}) }
     GroupInfoRow { text: qsTr("Export chat"); iconSource: Qt.resolvedUrl("icons/download.svg"); onClicked: root.actionRequested("export", {}) }
-    GroupInfoRow { text: qsTr("Clear chat"); iconSource: Qt.resolvedUrl("icons/block.svg"); destructive: true; onClicked: root.actionRequested("clear", {}) }
+    GroupInfoRow { text: qsTr("Clear chat"); iconSource: Qt.resolvedUrl("icons/eraser.svg"); destructive: true; onClicked: root.actionRequested("clear", {}) }
     GroupInfoRow { objectName: "groupExitRow"; text: qsTr("Exit group"); subtitle: qsTr("Keep local history on this computer"); iconSource: Qt.resolvedUrl("icons/logout.svg"); destructive: true; enabled: Boolean(root.groupInfo.is_member) && !root.busy; onClicked: root.actionRequested("leave", {}) }
     GroupInfoRow { visible: Boolean(root.groupInfo.jid) && !root.groupInfo.is_member; text: qsTr("Delete chat"); iconSource: Qt.resolvedUrl("icons/delete.svg"); destructive: true; onClicked: root.actionRequested("delete", {}) }
     GroupInfoRow { text: qsTr("Report group"); subtitle: qsTr("Use WhatsApp to submit a report"); iconSource: Qt.resolvedUrl("icons/flag.svg"); destructive: true; onClicked: root.actionRequested("report", {}) }

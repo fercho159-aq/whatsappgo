@@ -65,45 +65,57 @@ Rectangle {
         RowLayout {
             visible: root.showHeader
             Layout.fillWidth: true
-            Layout.preferredHeight: 60
-            Layout.leftMargin: 12
-            Layout.rightMargin: 12
+            Layout.preferredHeight: 64
+            Layout.leftMargin: 8
+            Layout.rightMargin: 8
             spacing: 12
 
             ThemedToolButton {
                 objectName: "chatSearchPanelClose"
-                Layout.preferredWidth: 36
-                Layout.preferredHeight: 36
+                Layout.preferredWidth: 32
+                Layout.preferredHeight: 32
                 iconSource: Qt.resolvedUrl("icons/close.svg")
                 iconTint: Theme.icon
                 iconSize: 18
                 Accessible.name: qsTr("Close search")
                 onClicked: root.closeRequested()
-                background: Item {}
+                background: Rectangle {
+                    radius: width / 2
+                    color: parent.down ? Theme.pressedRow : parent.hovered ? Theme.hoverRow : "transparent"
+                    border.width: parent.visualFocus ? 2 : 0
+                    border.color: Theme.primary
+                }
             }
             Label {
                 Layout.fillWidth: true
                 text: qsTr("Search messages")
                 color: Theme.text
-                font.pixelSize: 16
+                font.pixelSize: Theme.fontBody
+                font.weight: Font.DemiBold
             }
             ThemedToolButton {
                 objectName: "chatSearchDateButton"
-                Layout.preferredWidth: 40
-                Layout.preferredHeight: 40
+                Layout.preferredWidth: 32
+                Layout.preferredHeight: 32
                 iconSource: Qt.resolvedUrl("icons/calendar.svg")
                 Accessible.name: qsTr("Go to date")
                 onClicked: root.dateRequested()
+                background: Rectangle {
+                    radius: width / 2
+                    color: parent.down ? Theme.pressedRow : parent.hovered ? Theme.hoverRow : "transparent"
+                    border.width: parent.visualFocus ? 2 : 0
+                    border.color: Theme.primary
+                }
             }
         }
 
         Rectangle {
             Layout.fillWidth: true
-            Layout.preferredHeight: 40
-            Layout.leftMargin: 16
-            Layout.rightMargin: 16
+            Layout.preferredHeight: 36
+            Layout.leftMargin: 8
+            Layout.rightMargin: 8
             Layout.bottomMargin: 10
-            radius: height / 2
+            radius: Theme.radiusMedium
             color: Theme.surfaceMuted
             border.width: panelField.activeFocus ? 2 : 0
             border.color: Theme.primary
@@ -123,9 +135,12 @@ Rectangle {
                 anchors.fill: parent
                 leftPadding: 38
                 rightPadding: 36
+                topPadding: 0
+                bottomPadding: 0
+                verticalAlignment: TextInput.AlignVCenter
                 placeholderText: qsTr("Search…")
                 color: Theme.text
-                font.pixelSize: 14
+                font.pixelSize: Theme.fontControl
                 Accessible.name: root.searchLabel
                 text: root.query
                 onTextEdited: root.queryEdited(text)
@@ -138,17 +153,22 @@ Rectangle {
             ThemedToolButton {
                 objectName: "chatSearchPanelClear"
                 anchors.right: parent.right
-                anchors.rightMargin: 6
+                anchors.rightMargin: 2
                 anchors.verticalCenter: parent.verticalCenter
                 visible: panelField.text.length > 0
-                width: 26
-                height: 26
+                width: 32
+                height: 32
                 iconSource: Qt.resolvedUrl("icons/close.svg")
                 iconTint: Theme.icon
                 iconSize: 14
                 Accessible.name: qsTr("Clear search")
                 onClicked: { root.queryEdited(""); panelField.forceActiveFocus() }
-                background: Item {}
+                background: Rectangle {
+                    radius: width / 2
+                    color: parent.down ? Theme.pressedRow : parent.hovered ? Theme.hoverRow : "transparent"
+                    border.width: parent.visualFocus ? 2 : 0
+                    border.color: Theme.primary
+                }
             }
         }
 
@@ -206,6 +226,8 @@ Rectangle {
             objectName: "chatSearchPanelResults"
             Layout.fillWidth: true
             Layout.fillHeight: true
+            Layout.leftMargin: 8
+            Layout.rightMargin: 8
             visible: root.results.length > 0
             model: root.results
             clip: true
@@ -223,11 +245,13 @@ Rectangle {
                 id: hitRow
                 required property var modelData
                 required property int index
+                readonly property bool isCurrent: hitList.currentIndex === index
+                readonly property color mutedColor: down || (Theme.dark && isCurrent) ? Theme.text : Theme.textMuted
                 width: ListView.view.width
                 height: root.showChat ? 96 : 82
                 padding: 0
-                leftPadding: 16
-                rightPadding: 16
+                leftPadding: 8
+                rightPadding: 8
                 hoverEnabled: true
                 // A document is found by its filename, so that is what the row
                 // shows when the message carries no text.
@@ -239,8 +263,10 @@ Rectangle {
                 Keys.onDownPressed: { root.moveResult(1); hitList.forceActiveFocus() }
                 Keys.onUpPressed: { root.moveResult(-1); hitList.forceActiveFocus() }
                 background: Rectangle {
-                    color: hitRow.hovered || hitList.currentIndex === hitRow.index ? Theme.hoverRow : "transparent"
-                    border.width: hitRow.activeFocus ? 1 : 0
+                    radius: Theme.radiusMedium
+                    color: hitRow.down ? Theme.pressedRow : hitRow.isCurrent ? Theme.selectedRow
+                        : hitRow.hovered ? Theme.hoverRow : "transparent"
+                    border.width: hitRow.activeFocus ? 2 : 0
                     border.color: Theme.primary
                 }
                 contentItem: ColumnLayout {
@@ -253,7 +279,8 @@ Rectangle {
                         textFormat: Text.PlainText
                         color: Theme.text
                         elide: Text.ElideRight
-                        font.weight: Font.DemiBold
+                        font.pixelSize: Theme.fontBody
+                        font.weight: Font.Medium
                     }
                     Label {
                         Layout.fillWidth: true
@@ -261,8 +288,8 @@ Rectangle {
                             + RowTime.label(hitRow.modelData.timestamp)
                         textFormat: Text.PlainText
                         elide: Text.ElideRight
-                        color: Theme.textMuted
-                        font.pixelSize: 12
+                        color: hitRow.mutedColor
+                        font.pixelSize: Theme.fontSmall
                     }
                     RowLayout {
                         Layout.fillWidth: true
@@ -272,6 +299,8 @@ Rectangle {
                                 && String(hitRow.modelData.status || "") !== ""
                             Layout.alignment: Qt.AlignVCenter
                             status: String(hitRow.modelData.status || "")
+                            seenColor: hitRow.isCurrent || hitRow.down ? Theme.voicePlayed : Theme.readReceipt
+                            mutedColor: hitRow.mutedColor
                         }
                         TintedIcon {
                             visible: String(hitRow.modelData.kind || "") === "document"
@@ -279,15 +308,16 @@ Rectangle {
                             Layout.preferredHeight: 15
                             Layout.alignment: Qt.AlignVCenter
                             source: Qt.resolvedUrl("icons/document.svg")
-                            tint: Theme.textMuted
+                            tint: hitRow.mutedColor
                         }
                         Label {
                             Layout.fillWidth: true
                             Layout.minimumWidth: 0
-                            text: SearchHighlight.markup(hitRow.hitText, root.query, Theme.primary)
+                            text: SearchHighlight.markup(hitRow.hitText, root.query,
+                                !Theme.dark && (hitRow.hovered || hitRow.isCurrent || hitRow.down) ? Theme.text : Theme.primary)
                             textFormat: Text.StyledText
                             color: Theme.text
-                            font.pixelSize: 14
+                            font.pixelSize: Theme.fontControl
                             elide: Text.ElideRight
                             maximumLineCount: 1
                         }

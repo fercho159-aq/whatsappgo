@@ -140,7 +140,7 @@ ColumnLayout {
             objectName: "gifSearchField"
             visible: root.kind === "gif"
             Layout.fillWidth: true
-            implicitHeight: 44
+            implicitHeight: 36
             leftPadding: 14
             maximumLength: 100
             color: Theme.text
@@ -149,7 +149,7 @@ ColumnLayout {
             enabled: catalog.configured && !root.sending
             onTextEdited: debounce.restart()
             onAccepted: { debounce.stop(); catalog.search(text) }
-            background: Rectangle { radius: 22; color: Theme.surfaceMuted; border.width: 2; border.color: search.activeFocus ? Theme.primary : "transparent" }
+            background: Rectangle { radius: Theme.radiusMedium; color: Theme.input; border.width: search.activeFocus ? 2 : 1; border.color: search.activeFocus ? Theme.primary : Theme.border }
         }
         ThemedToolButton {
             objectName: "clearGifSearchButton"
@@ -295,7 +295,7 @@ ColumnLayout {
                     if (root.kind === "gif") catalog.prepare(index)
                 }
                 background: Rectangle {
-                    radius: 8
+                    radius: Theme.radiusMedium
                     color: tile.hovered || tile.activeFocus ? Theme.hoverRow : Theme.surfaceMuted
                     border.color: tile.activeFocus ? Theme.primary : "transparent"
                     border.width: 2

@@ -8,6 +8,7 @@ Item {
     property url source
     property bool fallbackIdentity: false
     property int diameter: 49
+    property color fill: Theme.avatar
 
     implicitWidth: diameter
     implicitHeight: diameter
@@ -16,7 +17,7 @@ Item {
     Rectangle {
         anchors.fill: parent
         radius: width / 2
-        color: Theme.avatar
+        color: root.fill
     }
     Label {
         anchors.centerIn: parent

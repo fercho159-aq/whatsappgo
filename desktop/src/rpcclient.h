@@ -416,6 +416,9 @@ public:
     // The voice note that follows the given message, when the conversation
     // continues with one.
     Q_INVOKABLE QVariantMap nextAudioAfter(const QString &messageId) const;
+    // Files copied in a file manager, as local URLs. Text that only looks like
+    // a path is not one of them.
+    Q_INVOKABLE QStringList clipboardFiles() const;
     Q_INVOKABLE QString prepareClipboardImage();
     // Writes a turned copy of an image and returns its URL, so the picture that
     // is sent is the one the preview was showing. Returns the original URL when

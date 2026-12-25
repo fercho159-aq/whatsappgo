@@ -11,7 +11,21 @@ ToolButton {
     // Turns the icon while something the reader started is still running.
     property bool iconSpinning: false
 
+    background: Rectangle {
+        implicitWidth: 40
+        implicitHeight: 40
+        radius: Theme.radiusMedium
+        color: control.down ? Theme.pressedRow : control.highlighted ? Theme.selectedRow
+            : control.hovered ? Theme.hoverRow : "transparent"
+        border.width: control.visualFocus ? 2 : 0
+        border.color: Theme.primary
+    }
+
     contentItem: Item {
+        opacity: control.enabled ? 1 : 0.4
+        // A send disables its own button for an instant; that must not flash.
+        Behavior on opacity { NumberAnimation { duration: 200 } }
+
         TintedIcon {
             id: buttonIcon
             anchors.centerIn: parent

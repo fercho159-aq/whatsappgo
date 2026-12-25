@@ -163,7 +163,12 @@ QVariant MessageListModel::data(const QModelIndex &index, int role) const
 {
     if (!index.isValid() || index.row() < 0 || index.row() >= count() || role != MessageRole)
         return QVariant();
-    auto message = m_messages.at(count() - 1 - index.row()).toMap();
+    const int row = count() - 1 - index.row();
+    auto message = m_messages.at(row).toMap();
+    // Read off the neighbours each time rather than stored, so that no path
+    // that replaces or inserts a message can leave a stale mark behind.
+    message.insert(QStringLiteral("starts_group"), groupBreaksBefore(row));
+    message.insert(QStringLiteral("ends_group"), groupBreaksBefore(row + 1));
     if (!m_firstUnreadId.isEmpty() && messageId(message) == m_firstUnreadId)
         message.insert(QStringLiteral("unread_separator_count"), m_unreadCount);
     return message;
@@ -196,6 +201,40 @@ QDate dayOf(const QVariantMap &message)
 }
 }
 
+bool MessageListModel::groupBreaksBefore(int row) const
+{
+    if (row <= 0 || row >= count())
+        return true;
+    const auto earlier = m_messages.at(row - 1).toMap();
+    const auto later = m_messages.at(row).toMap();
+    if (!m_firstUnreadId.isEmpty() && messageId(later) == m_firstUnreadId)
+        return true;
+    const auto isSystem = [](const QVariantMap &message) {
+        return message.value(QStringLiteral("kind")).toString() == QStringLiteral("system");
+    };
+    if (isSystem(earlier) || isSystem(later))
+        return true;
+    // This account's own messages can name it by phone number, by LID or not at
+    // all, so only somebody else's address is compared.
+    const bool fromMe = later.value(QStringLiteral("from_me")).toBool();
+    if (earlier.value(QStringLiteral("from_me")).toBool() != fromMe
+        || (!fromMe && earlier.value(QStringLiteral("sender_jid")).toString()
+                != later.value(QStringLiteral("sender_jid")).toString()))
+        return true;
+    constexpr qint64 longestPause = 5 * 60 * 1000;
+    return qAbs(later.value(QStringLiteral("timestamp")).toLongLong()
+                - earlier.value(QStringLiteral("timestamp")).toLongLong()) > longestPause
+        || dayOf(earlier) != dayOf(later);
+}
+
+void MessageListModel::reportRow(int row)
+{
+    if (row < 0 || row >= count())
+        return;
+    const auto changed = index(count() - 1 - row, 0);
+    emit dataChanged(changed, changed, {MessageRole});
+}
+
 void MessageListModel::refreshDayStarts(int first, int end)
 {
     if (end < 0)
@@ -212,8 +251,7 @@ void MessageListModel::refreshDayStarts(int first, int end)
         if (message.value(QStringLiteral("starts_day")).toBool() != starts) {
             message.insert(QStringLiteral("starts_day"), starts);
             m_messages[row] = message;
-            const auto changed = index(count() - 1 - row, 0);
-            emit dataChanged(changed, changed, {MessageRole});
+            reportRow(row);
         }
         // Include the next valid timestamp after the changed interval: its
         // separator depends on the last date in that interval.
@@ -260,7 +298,11 @@ void MessageListModel::prepend(const QVariantList &olderPage)
     endInsertRows();
     // The message that used to open the conversation may now be in the middle
     // of a day, so this runs after the insert rather than inside it.
-    refreshDayStarts(0, static_cast<int>(older.size()));
+    const int previousOldest = static_cast<int>(older.size());
+    refreshDayStarts(0, previousOldest);
+    // It opened a group for want of anything above it, and may not any more.
+    if (!groupBreaksBefore(previousOldest))
+        reportRow(previousOldest);
     emit countChanged();
 }
 
@@ -284,9 +326,14 @@ void MessageListModel::upsert(const QVariantMap &message)
             merged.insert(QStringLiteral("starts_day"), stored.value(QStringLiteral("starts_day")));
         if (stored == merged)
             return;
+        const bool brokeBefore = groupBreaksBefore(row);
+        const bool brokeAfter = groupBreaksBefore(row + 1);
         m_messages[row] = merged;
-        const auto changed = index(count() - 1 - row, 0);
-        emit dataChanged(changed, changed, {MessageRole});
+        reportRow(row);
+        if (groupBreaksBefore(row) != brokeBefore)
+            reportRow(row - 1);
+        if (groupBreaksBefore(row + 1) != brokeAfter)
+            reportRow(row + 1);
         // A replacement can carry a different time, which moves where one day
         // ends and the next begins.
         if (dayOf(stored) != dayOf(merged))
@@ -303,6 +350,7 @@ void MessageListModel::upsert(const QVariantMap &message)
         setUnreadBoundary({}, 0);
     // The view runs newest first, so the last stored message is its first row.
     const int viewRow = count() - row;
+    const bool brokeHere = groupBreaksBefore(row);
     beginInsertRows(QModelIndex(), viewRow, viewRow);
     m_messages.insert(row, prepared);
     if (newest)
@@ -311,6 +359,10 @@ void MessageListModel::upsert(const QVariantMap &message)
         rebuildIndex(); // Everything after the new row moved down one.
     endInsertRows();
     refreshDayStarts(row);
+    if (groupBreaksBefore(row) != brokeHere)
+        reportRow(row - 1);
+    if (groupBreaksBefore(row + 1) != brokeHere)
+        reportRow(row + 1);
     emit countChanged();
     // Only a message that really is the newest brings the reader to the end of
     // the conversation. One that arrived late belongs where it happened.
@@ -340,16 +392,20 @@ void MessageListModel::setUnreadBoundary(const QString &id, int count)
     const auto boundary = count > 0 ? id : QString{};
     if (m_firstUnreadId == boundary && m_unreadCount == count)
         return;
-    const auto previous = m_firstUnreadId;
+    const int previousRow = m_rowById.value(m_firstUnreadId, -1);
+    const int boundaryRow = m_rowById.value(boundary, -1);
+    const bool previousBroke = groupBreaksBefore(previousRow);
+    const bool boundaryBroke = groupBreaksBefore(boundaryRow);
     m_firstUnreadId = boundary;
     m_unreadCount = count;
-    for (const auto &changedId : {previous, boundary}) {
-        const int row = viewRowForId(changedId);
-        if (row >= 0) {
-            const auto changed = index(row, 0);
-            emit dataChanged(changed, changed, {MessageRole});
-        }
-    }
+    reportRow(previousRow);
+    if (groupBreaksBefore(previousRow) != previousBroke)
+        reportRow(previousRow - 1);
+    if (boundaryRow == previousRow)
+        return;
+    reportRow(boundaryRow);
+    if (groupBreaksBefore(boundaryRow) != boundaryBroke)
+        reportRow(boundaryRow - 1);
 }
 
 void MessageListModel::noteUnreadMessage(const QVariantMap &message)
@@ -423,8 +479,7 @@ void MessageListModel::applyReceipt(const QStringList &messageIds, const QString
         if (message == original)
             continue;
         m_messages[row] = message;
-        const auto changed = index(count() - 1 - row, 0);
-        emit dataChanged(changed, changed, {MessageRole});
+        reportRow(row);
     }
 }
 

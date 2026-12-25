@@ -4,6 +4,7 @@
 #include "traymenu.h"
 #ifdef Q_OS_MACOS
 #include "macnotifier.h"
+#include "macwindow.h"
 #endif
 #include "lucideprovider.h"
 #include "uninstall.h"
@@ -38,6 +39,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QKeyEvent>
+#include <QMimeData>
 #include <QIcon>
 #include <QLibraryInfo>
 #include <QLocale>
@@ -304,7 +306,10 @@ int main(int argc, char *argv[])
 #endif
     const QIcon applicationIcon = QIcon::fromTheme(QStringLiteral("org.whatsappgo.Desktop"),
                                                    QIcon(QStringLiteral(":/org.whatsappgo.Desktop.svg")));
+#ifndef Q_OS_MACOS
+    // On macOS this would replace the bundle's own Dock icon while running.
     QApplication::setWindowIcon(applicationIcon);
+#endif
     // The same face stack WhatsApp Web asks for, resolved against whatever the
     // system actually has. Leaving it to Qt's default picked a heavier font
     // than the interface is designed around.
@@ -343,6 +348,13 @@ int main(int argc, char *argv[])
         bundledFamilies.prepend(QStringLiteral("Roboto"));
 
         QFont interfaceFont = QGuiApplication::font();
+#ifdef Q_OS_MACOS
+        // A Mac program is read in the system font. The bundled faces still
+        // draw the scripts it lacks, and only families that exist are named:
+        // a missing one makes Qt search every installed font at startup.
+        bundledFamilies.prepend(QFontInfo(QFontDatabase::systemFont(QFontDatabase::GeneralFont)).family());
+        interfaceFont.setFamilies(bundledFamilies + QStringList{QStringLiteral("Apple Color Emoji")});
+#else
         interfaceFont.setFamilies(bundledFamilies + QStringList{
             // Anything the bundle does not cover, CJK most of all, is still
             // drawn from the system so no script degrades to empty boxes.
@@ -353,6 +365,7 @@ int main(int argc, char *argv[])
             QStringLiteral("Fira Sans"), QStringLiteral("Droid Sans Fallback"),
             QStringLiteral("WenQuanYi Zen Hei"), QStringLiteral("DejaVu Sans"), QStringLiteral("Arial"),
         });
+#endif
         interfaceFont.setPixelSize(14);
         QGuiApplication::setFont(interfaceFont);
     }
@@ -1103,8 +1116,12 @@ int main(int argc, char *argv[])
     auto *applicationWindow = engine.rootObjects().isEmpty()
         ? nullptr
         : qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
-    if (applicationWindow != nullptr)
+    if (applicationWindow != nullptr) {
         installResizeRepaintGuard(applicationWindow);
+#if defined(Q_OS_MACOS) && QT_VERSION >= QT_VERSION_CHECK(6, 9, 0)
+        hideMacWindowTitle(applicationWindow);
+#endif
+    }
 
     // Built for every interactive run, but never for the offscreen test
     // platform, whose widget teardown is not tray-safe.
@@ -1224,6 +1241,9 @@ int main(int argc, char *argv[])
                 for (const auto &count : backend.profileUnreadCounts())
                     total += count.toInt();
                 icon->setIcon(TrayBehavior::badgedIcon(applicationIcon, total));
+#ifdef Q_OS_MACOS
+                qApp->setBadgeNumber(total);
+#endif
             };
             QObject::connect(&backend, &RpcClient::profileUnreadCountsChanged, icon, showUnread);
             showUnread();
@@ -1251,6 +1271,18 @@ int main(int argc, char *argv[])
             // never bring it back.
             QObject::connect(applicationWindow, &QWindow::visibilityChanged, trayToggleAction, updateToggleAction);
         }
+#ifdef Q_OS_MACOS
+        // Clicking the Dock icon reports the application as active although it
+        // already is. That repeat is what tells the click from macOS merely
+        // bringing the program forward, which must not reopen a closed window.
+        QObject::connect(&app, &QGuiApplication::applicationStateChanged, &app,
+                         [applicationWindow, activateWindow, previous = QGuiApplication::applicationState()](Qt::ApplicationState state) mutable {
+                             if (state == Qt::ApplicationActive && previous == state
+                                     && applicationWindow != nullptr && !applicationWindow->isVisible())
+                                 activateWindow();
+                             previous = state;
+                         });
+#endif
         trayAvailabilityTimer.setInterval(1500);
         QObject::connect(&trayAvailabilityTimer, &QTimer::timeout, &trayAvailabilityTimer, syncTrayAvailability);
         trayAvailabilityTimer.start();
@@ -1302,7 +1334,7 @@ int main(int argc, char *argv[])
         };
         // Both photos carry the small preview that comes inside a message. The
         // first is stored; the second's stored file is gone.
-        const auto storedPhoto = QStringLiteral("qrc:/qt/qml/org/whatsappgo/qml/assets/chat-background.png");
+        const auto storedPhoto = QStringLiteral("qrc:/qt/qml/org/whatsappgo/qml/icons/PoweredBy_200px-Black_HorizLogo.png");
         const auto messagePreview = QStringLiteral("qrc:/qt/qml/org/whatsappgo/qml/icons/gallery.svg");
         const auto missingPhoto = QDir(QDir::tempPath()).filePath(QStringLiteral("whatsappgo-no-such-photo.jpg"));
         const QVariantList sharedContent{
@@ -2138,7 +2170,7 @@ int main(int argc, char *argv[])
                         {QStringLiteral("timestamp"), 1}},
             QVariantMap{{QStringLiteral("id"), QStringLiteral("alice-2")},
                         {QStringLiteral("kind"), QStringLiteral("image")},
-                        {QStringLiteral("media_thumbnail"), QStringLiteral("qrc:/qt/qml/org/whatsappgo/qml/assets/chat-background.png")},
+                        {QStringLiteral("media_thumbnail"), QStringLiteral("qrc:/qt/qml/org/whatsappgo/qml/icons/PoweredBy_200px-Black_HorizLogo.png")},
                         {QStringLiteral("timestamp"), 2}},
         };
         const QVariantList statusGroups{
@@ -2491,13 +2523,19 @@ QtObject {
     }
 
     if (bundledFontTest) {
-        // The interface is measured against WhatsApp Web in Roboto. If the
+        // The interface is measured against WhatsApp Web in Roboto, and on
+        // macOS it is read in the system font with Roboto behind it. If the
         // bundled faces stop being packaged the application keeps running and
         // silently draws in whatever the system offers, which is exactly the
         // regression that is hard to notice in review.
         const auto families = QFontDatabase::families();
         const bool robotoPresent = families.contains(QStringLiteral("Roboto"));
         const auto resolved = QFontInfo(QGuiApplication::font()).family();
+#ifdef Q_OS_MACOS
+        const auto expected = QFontInfo(QFontDatabase::systemFont(QFontDatabase::GeneralFont)).family();
+#else
+        const auto expected = QStringLiteral("Roboto");
+#endif
         const auto styles = QFontDatabase::styles(QStringLiteral("Roboto"));
 
         // A sample per bundled script. `QFontMetrics::inFont` asks whether the
@@ -2521,9 +2559,15 @@ QtObject {
             {QStringLiteral("Han"), QChar(0x4E2D)},         {QStringLiteral("Kana"), QChar(0x3042)},
             {QStringLiteral("Hangul"), QChar(0xAC00)},
         };
+        // The bundled faces alone: the interface font would let a system one
+        // answer for a bundled face that is no longer packaged.
+        auto bundledFamilies = QGuiApplication::font().families();
+        bundledFamilies.removeAll(expected);
+        bundledFamilies.prepend(QStringLiteral("Roboto"));
         QStringList uncovered;
         for (const auto &[script, sample] : scriptSamples) {
             QFont probe = QGuiApplication::font();
+            probe.setFamilies(bundledFamilies);
             if (!QFontMetrics(probe).inFont(sample))
                 uncovered.append(script);
         }
@@ -2531,7 +2575,7 @@ QtObject {
                                  .arg(robotoPresent).arg(resolved).arg(styles.join(QLatin1Char(',')))
                                  .arg(scriptSamples.size() - uncovered.size()).arg(scriptSamples.size())
                                  .arg(uncovered.isEmpty() ? QStringLiteral("none") : uncovered.join(QLatin1Char(',')));
-        return robotoPresent && resolved == QStringLiteral("Roboto") && styles.size() >= 3
+        return robotoPresent && resolved == expected && styles.size() >= 3
                 && uncovered.isEmpty()
             ? EXIT_SUCCESS
             : EXIT_FAILURE;
@@ -3846,8 +3890,8 @@ QtObject {
             return icon == nullptr ? QColor() : icon->property("tint").value<QColor>();
         };
         const auto waitingGreen = micTint(voiceChat(false, QStringLiteral("received")));
-        const bool unplayedVoiceMarked = waitingGreen == QColor(QStringLiteral("#1DAA61"))
-            || waitingGreen == QColor(QStringLiteral("#00A884"));
+        const bool unplayedVoiceMarked = waitingGreen == QColor(QStringLiteral("#0E7A42"))
+            || waitingGreen == QColor(QStringLiteral("#30D158"));
         const bool playedVoiceUnmarked = micTint(voiceChat(false, QStringLiteral("played"))) != waitingGreen;
         const bool ownVoiceUnmarked = micTint(voiceChat(true, QStringLiteral("delivered"))) != waitingGreen;
 
@@ -3909,9 +3953,11 @@ QtObject {
                 && note(accountChip->property("totalUnread").toInt() == 12, "account total unread")
                 && note(qAbs(timestampRight - badgeRight) <= 2.0, "timestamp/badge alignment")
                 && note(chatItem->height() <= 76.0, "chat row height")
-                && note(chatItem->x() >= 8.0, "chat row inset")
                 && note(rowBackground->property("radius").toReal() >= 10.0, "chat row radius")
                 && note(chatViewport && chatListItem && chatScrollBar, "sidebar list parts")
+                && note(qAbs(chatListItem->x() - 8.0) < 0.5
+                            && qAbs(chatViewport->width() - chatListItem->x() - chatListItem->width() - 8.0) < 0.5,
+                        "chat list inset")
                 && note(chatListItem->width() + chatScrollBar->width() <= chatViewport->width(), "sidebar list width")
                 && note(chatScrollBar->width() <= 8.0, "sidebar scrollbar width")
                 && note(sidebarUsesStableModel, "sidebar model")
@@ -3932,17 +3978,14 @@ QtObject {
                 && note(ownVoiceUnmarked, "our own recording not marked as waiting")
                 && note(bubble && bubble->width() < 360.0, "bubble width")
                 && note(tail && qFuzzyIsNull(tail->rotation()) && tail->z() >= 0.0, "bubble tail")
-                // WhatsApp Web's tail is 8 device pixels wide and 14 tall, and
-                // it starts exactly where the bubble ends: a rounded corner
-                // behind it left a notch between the two.
-                && note(tail && qAbs(tail->width() - 6.4) < 0.01 && qAbs(tail->height() - 11.2) < 0.01,
+                && note(tail && qAbs(tail->width() - 24) < 0.01 && qAbs(tail->height() - 18) < 0.01,
                         "tail measurements")
                 // This delegate is one of the reader's own messages, so the
-                // tail is on the right and that corner is the square one.
-                && note(bubble && qAbs(tail->x() - bubble->width()) < 0.01
-                            && qFuzzyIsNull(bubble->property("topRightRadius").toReal())
-                            && bubble->property("topLeftRadius").toReal() > 0.0,
-                        "tail joins a square corner")
+                // tail is on the right. It covers the last 18 px of the bubble
+                // and ends on its lower edge: any gap shows as a notch.
+                && note(bubble && qAbs(tail->x() - (bubble->width() - 18)) < 0.01
+                            && qAbs(tail->y() + tail->height() - bubble->height()) < 0.01,
+                        "tail joins the lower corner")
             ? EXIT_SUCCESS
             : EXIT_FAILURE;
     }
@@ -4851,10 +4894,13 @@ QtObject {
                 QStringLiteral("the play mark on a recording is an outline"));
 
         // A recording that has been listened to says so with a blue handle,
-        // whoever listened. These are the two colours the web client uses, not
-        // the blue on a read message, which reports a different thing.
-        const QColor unplayedGreen(QStringLiteral("#09D261"));
-        const QColor listenedBlue(QStringLiteral("#4FC3F7"));
+        // whoever listened. Our own bubble is green, so it needs its own pair.
+        auto *theme = engine.singletonInstance<QObject *>("org.whatsappgo", "Theme");
+        const bool darkTheme = theme != nullptr && theme->property("dark").toBool();
+        const QColor unplayedGreen(darkTheme ? QStringLiteral("#30D158") : QStringLiteral("#0E7A42"));
+        const QColor listenedBlue(darkTheme ? QStringLiteral("#4FC3F7") : QStringLiteral("#0A6FC2"));
+        const QColor ourUnplayed(QStringLiteral("#FFFFFF"));
+        const QColor ourListened(QStringLiteral("#8FE3FF"));
         require(voiceHandle != nullptr && voiceHandle->property("color").value<QColor>() == unplayedGreen,
                 QStringLiteral("a recording nobody has played is not marked as waiting to be"));
 
@@ -4888,13 +4934,13 @@ QtObject {
             auto *play = delegate->findChild<QObject *>(QStringLiteral("voicePlayButton"));
             return play == nullptr ? QColor() : play->property("iconTint").value<QColor>();
         };
-        require(handleColour(heardDelegate) == listenedBlue,
+        require(handleColour(heardDelegate) == ourListened,
                 QStringLiteral("a recording of ours that was listened to does not mark its handle"));
-        require(playTint(heardDelegate) == listenedBlue,
+        require(playTint(heardDelegate) == ourListened,
                 QStringLiteral("a recording of ours that was listened to does not mark its play control"));
-        require(handleColour(deliveredDelegate) == unplayedGreen,
+        require(handleColour(deliveredDelegate) == ourUnplayed,
                 QStringLiteral("a recording of ours that only arrived is shown as listened to"));
-        require(playTint(deliveredDelegate) != listenedBlue,
+        require(playTint(deliveredDelegate) != ourListened,
                 QStringLiteral("a recording of ours that only arrived marks its play control as heard"));
         require(handleColour(listenedDelegate) == listenedBlue,
                 QStringLiteral("a recording this reader has played is still marked as waiting"));
@@ -5184,6 +5230,11 @@ QtObject {
         const auto sentObservation = QObject::connect(&backend, &RpcClient::textSendFinished, &app,
             [&enterSent](const QString &, const QString &, const QString &, const QString &, bool) { enterSent = true; });
         composer->setProperty("text", QStringLiteral("A message typed while reading older history"));
+        composer->forceActiveFocus();
+        QKeyEvent tabPress(QEvent::KeyPress, Qt::Key_Tab, Qt::NoModifier, QStringLiteral("\t"));
+        QCoreApplication::sendEvent(applicationWindow, &tabPress);
+        require(!composer->hasActiveFocus(), QStringLiteral("Tab does not leave the message field"));
+        require(!composer->property("text").toString().contains(QLatin1Char('\t')), QStringLiteral("Tab typed itself into the message"));
         composer->forceActiveFocus();
         // Ctrl+Enter sends. Enter alone starts a new line unless "Enter is
         // send" is turned on, which it is not until someone turns it on.
@@ -6653,6 +6704,45 @@ QtObject {
                     auto *all = entry(QStringLiteral("All accounts"));
                     return all != nullptr && all->isChecked();
                 }), QStringLiteral("the tray did not open the unified inbox"));
+        // The line beside the chat list drags to resize it, within bounds that
+        // leave both sides usable, and a double click puts it back.
+        auto *resizeHandle = mainWindow->findChild<QQuickItem *>(QStringLiteral("sidebarResizeHandle"));
+        if (resizeHandle == nullptr)
+            return WHATSAPPGO_TEST_FAILURE();
+        const auto sendMouse = [mainWindow](QEvent::Type type, const QPointF &scenePosition,
+                                            Qt::MouseButton button, Qt::MouseButtons buttons) {
+            QMouseEvent event(type, scenePosition, mainWindow->mapToGlobal(scenePosition.toPoint()),
+                              button, buttons, Qt::NoModifier);
+            QCoreApplication::sendEvent(mainWindow, &event);
+            QCoreApplication::processEvents();
+        };
+        const auto sidebarWidth = [mainWindow] { return mainWindow->property("sidebarWidth").toReal(); };
+        const auto dragHandleTo = [&](qreal sceneX) {
+            const QPointF from = resizeHandle->mapToScene(QPointF(3, resizeHandle->height() / 2.0));
+            sendMouse(QEvent::MouseButtonPress, from, Qt::LeftButton, Qt::LeftButton);
+            sendMouse(QEvent::MouseMove, QPointF(sceneX, from.y()), Qt::NoButton, Qt::LeftButton);
+            sendMouse(QEvent::MouseButtonRelease, QPointF(sceneX, from.y()), Qt::LeftButton, Qt::NoButton);
+        };
+        const auto doubleClickHandle = [&] {
+            const QPointF centre = resizeHandle->mapToScene(QPointF(3, resizeHandle->height() / 2.0));
+            for (const auto type : {QEvent::MouseButtonPress, QEvent::MouseButtonRelease, QEvent::MouseButtonPress,
+                                    QEvent::MouseButtonDblClick, QEvent::MouseButtonRelease})
+                sendMouse(type, centre, Qt::LeftButton, type == QEvent::MouseButtonRelease ? Qt::NoButton : Qt::LeftButton);
+        };
+        // An earlier run may have left a width behind.
+        doubleClickHandle();
+        const qreal automaticWidth = sidebarWidth();
+        const qreal railWidth = resizeHandle->mapToScene(QPointF(3, 0)).x() - automaticWidth;
+        dragHandleTo(railWidth + 400);
+        require(qAbs(sidebarWidth() - 400) < 1, QStringLiteral("dragging the divider made the chat list %1 px wide, not 400").arg(sidebarWidth()));
+        dragHandleTo(10);
+        require(qAbs(sidebarWidth() - 300) < 1, QStringLiteral("the divider let the chat list shrink to %1 px").arg(sidebarWidth()));
+        dragHandleTo(mainWindow->width() - 5);
+        require(qAbs(mainWindow->width() - railWidth - sidebarWidth() - 336) < 1,
+                QStringLiteral("the divider left the conversation %1 px").arg(mainWindow->width() - railWidth - sidebarWidth()));
+        doubleClickHandle();
+        require(qAbs(sidebarWidth() - automaticWidth) < 1, QStringLiteral("a double click did not restore the chat list's width"));
+
         // An open menu keeps its rows where they are.
         emit menu.aboutToShow();
         auto *held = entry(QStringLiteral("work"));
@@ -6963,6 +7053,56 @@ QtObject {
         QCoreApplication::processEvents();
         if (caption->property("visible").toBool())
             return WHATSAPPGO_TEST_FAILURE();
+        // Files copied in a file manager and pasted take the same road, and
+        // text that only looks like a path stays text.
+        QMetaObject::invokeMethod(dialog, "close");
+        dialog->setProperty("files", QVariantList{});
+        backend.openChat(QStringLiteral("15550001111@s.whatsapp.net"), QStringLiteral("Paste"));
+        QCoreApplication::processEvents();
+        auto *composer = root->findChild<QQuickItem *>(QStringLiteral("messageComposer"));
+        if (composer == nullptr || !dropArea->property("enabled").toBool())
+            return WHATSAPPGO_TEST_FAILURE();
+        const auto paste = [composer, root] {
+            composer->forceActiveFocus();
+            const auto keys = QKeySequence::keyBindings(QKeySequence::Paste).constFirst()[0];
+            QKeyEvent press(QEvent::KeyPress, keys.key(), keys.keyboardModifiers());
+            QCoreApplication::sendEvent(root, &press);
+            QCoreApplication::processEvents();
+        };
+        auto *copied = new QMimeData;
+        copied->setUrls({QUrl(QStringLiteral("file:///tmp/one%20copy.png")), QUrl(QStringLiteral("https://example.com/")),
+                         QUrl(QStringLiteral("file:///tmp/two.pdf"))});
+        QGuiApplication::clipboard()->setMimeData(copied);
+        paste();
+        if (dialog->property("files").toStringList().size() != 2 || !dialog->property("visible").toBool()
+            || !composer->property("text").toString().isEmpty())
+            return WHATSAPPGO_TEST_FAILURE();
+        // The icon a file manager puts beside a file is not what was copied,
+        // and a picture copied from a page is not the link that came with it.
+        auto *preview = root->findChild<QObject *>(QStringLiteral("mediaPreviewOverlay"));
+        if (preview == nullptr)
+            return WHATSAPPGO_TEST_FAILURE();
+        QImage picture(3, 2, QImage::Format_ARGB32_Premultiplied);
+        picture.fill(Qt::green);
+        for (const bool local : {true, false}) {
+            QMetaObject::invokeMethod(dialog, "close");
+            dialog->setProperty("files", QVariantList{});
+            auto *both = new QMimeData;
+            both->setImageData(picture);
+            both->setUrls({QUrl(local ? QStringLiteral("file:///tmp/photo.jpg") : QStringLiteral("https://example.com/photo.jpg"))});
+            QGuiApplication::clipboard()->setMimeData(both);
+            paste();
+            if (dialog->property("files").toStringList().size() != (local ? 1 : 0)
+                || preview->property("previewActive").toBool() == local)
+                return WHATSAPPGO_TEST_FAILURE();
+        }
+        QMetaObject::invokeMethod(preview, "closePreview");
+        QGuiApplication::clipboard()->setText(QStringLiteral("file:///tmp/one.png"));
+        paste();
+        if (!dialog->property("files").toList().isEmpty()
+            || composer->property("text").toString() != QStringLiteral("file:///tmp/one.png"))
+            return WHATSAPPGO_TEST_FAILURE();
+        composer->setProperty("text", QString());
         // With --screenshot the same run captures the dialog, so its appearance
         // can be reviewed without driving the live window.
         if (!screenshotPath.isEmpty()) {
@@ -7081,7 +7221,6 @@ QtObject {
         auto *root = engine.rootObjects().constFirst();
         auto *navigationRail = root->findChild<QObject *>(QStringLiteral("navigationRail"));
         auto *selectedNavigation = root->findChild<QObject *>(QStringLiteral("navigationChatsBackground"));
-        auto *chatBackgroundPattern = root->findChild<QObject *>(QStringLiteral("chatBackgroundPattern"));
         // Starred messages live in the main menu, as they do in WhatsApp Web,
         // and the destination they open has to exist alongside the entry.
         auto *starredMenuItem = root->findChild<QObject *>(QStringLiteral("starredMessagesMenuItem"));
@@ -7155,7 +7294,7 @@ QtObject {
         // 4 px gaps. Pinning the three values keeps the rhythm from drifting
         // back to the 46 px pitch that pushed every action out of alignment.
         auto *navigationRailColumn = root->findChild<QObject *>(QStringLiteral("navigationRailColumn"));
-        if (!navigationRail || !selectedNavigation || !chatBackgroundPattern
+        if (!navigationRail || !selectedNavigation
             || !starredMenuItem || !starredDialog
             || !conversationMenuButton || !conversationMenu || !navigationRailColumn)
             return WHATSAPPGO_TEST_FAILURE();
@@ -7165,13 +7304,12 @@ QtObject {
             return WHATSAPPGO_TEST_FAILURE();
         const auto railColor = navigationRail->property("color").value<QColor>();
         const auto selectedColor = selectedNavigation->property("color").value<QColor>();
-        const auto patternOpacity = chatBackgroundPattern->property("opacity").toReal();
         const auto requestedTheme = parser.value(themeOption);
-        const bool patternToneMatches = requestedTheme == QStringLiteral("light")
-            ? qAbs(patternOpacity - 0.12) < 0.001
-            : requestedTheme != QStringLiteral("dark") || qAbs(patternOpacity - 0.10) < 0.001;
+        const bool themeApplied = requestedTheme == QStringLiteral("light")
+            ? railColor == QColor(QStringLiteral("#F2F2F7"))
+            : requestedTheme != QStringLiteral("dark") || railColor == QColor(QStringLiteral("#242426"));
         return qAbs(railColor.lightness() - selectedColor.lightness()) >= 10
-                && patternToneMatches
+                && themeApplied
             ? EXIT_SUCCESS : EXIT_FAILURE;
     }
     if (!screenshotPath.isEmpty()) {

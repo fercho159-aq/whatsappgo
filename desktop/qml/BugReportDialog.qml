@@ -126,7 +126,7 @@ WhatsAppDialog {
                 Layout.fillWidth: true
                 visible: root.authenticatedAvailable
                 Layout.preferredHeight: 150
-                radius: 8
+                radius: Theme.radiusMedium
                 color: Theme.surfaceMuted
                 border.width: detailsArea.activeFocus ? 1 : 0
                 border.color: Theme.primary
@@ -167,7 +167,7 @@ WhatsAppDialog {
                 Layout.fillWidth: true
                 visible: root.authenticatedAvailable || Boolean(backend.bugReportEnvironment)
                 Layout.preferredHeight: environmentText.implicitHeight + 16
-                radius: 8
+                radius: Theme.radiusMedium
                 color: Theme.surfaceMuted
 
                 Label {
@@ -179,7 +179,7 @@ WhatsAppDialog {
                     textFormat: Text.PlainText
                     color: Theme.textMuted
                     font.pixelSize: 12
-                    font.family: "monospace"
+                    font.family: Theme.mac ? "Menlo" : "monospace"
                     wrapMode: Text.Wrap
                 }
             }

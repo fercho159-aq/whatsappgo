@@ -1713,8 +1713,8 @@
         <translation>Chats</translation>
     </message>
     <message>
-        <source>Theme, wallpaper and history</source>
-        <translation>Tema, fondo de pantalla e historial</translation>
+        <source>Theme and history</source>
+        <translation>Tema e historial</translation>
     </message>
     <message>
         <source>Notifications</source>
@@ -3339,12 +3339,12 @@
         <translation>Mensaje</translation>
     </message>
     <message>
-        <source>Enter sends. Switch to Ctrl+Enter</source>
-        <translation>Enter envía. Cambiar a Ctrl+Enter</translation>
+        <source>Enter sends. Switch to %1Enter</source>
+        <translation>Enter envía. Cambiar a %1Enter</translation>
     </message>
     <message>
-        <source>Ctrl+Enter sends. Switch to Enter</source>
-        <translation>Ctrl+Enter envía. Cambiar a Enter</translation>
+        <source>%1Enter sends. Switch to Enter</source>
+        <translation>%1Enter envía. Cambiar a Enter</translation>
     </message>
     <message>
         <source>Schedule this message</source>
@@ -5632,8 +5632,8 @@
         <translation>Información personal, contactos bloqueados y mensajes temporales</translation>
     </message>
     <message>
-        <source>Theme, wallpaper and composer preferences</source>
-        <translation>Tema, fondo de pantalla y preferencias del cuadro de texto</translation>
+        <source>Theme and composer preferences</source>
+        <translation>Tema y preferencias del cuadro de texto</translation>
     </message>
     <message>
         <source>Messages, groups, previews and sounds</source>
@@ -5888,10 +5888,6 @@
         <translation>Desbloquear</translation>
     </message>
     <message>
-        <source>Theme</source>
-        <translation>Tema</translation>
-    </message>
-    <message>
         <source>Dark</source>
         <translation>Oscuro</translation>
     </message>
@@ -5908,12 +5904,8 @@
         <translation>Predeterminado del sistema</translation>
     </message>
     <message>
-        <source>Chat wallpaper</source>
-        <translation>Fondo de pantalla del chat</translation>
-    </message>
-    <message>
-        <source>Show the doodle background in conversations.</source>
-        <translation>Muestra el fondo con dibujos en las conversaciones.</translation>
+        <source>Enter sends the message as well as %1Enter. Off, Enter starts a new line.</source>
+        <translation>Enter envía el mensaje igual que %1Enter. Si está desactivado, Enter empieza una línea nueva.</translation>
     </message>
     <message>
         <source>Replace text with emoji</source>
@@ -5926,10 +5918,6 @@
     <message>
         <source>Enter is send</source>
         <translation>Enter envía</translation>
-    </message>
-    <message>
-        <source>Enter sends the message as well as Ctrl+Enter. Off, Enter starts a new line.</source>
-        <translation>Enter envía el mensaje, igual que Ctrl+Enter. Si se desactiva, Enter inicia una nueva línea.</translation>
     </message>
     <message>
         <source>Photo upload quality</source>
@@ -6418,6 +6406,13 @@
     <message>
         <source>Fullscreen</source>
         <translation>Pantalla completa</translation>
+    </message>
+</context>
+<context>
+    <name>VoiceRecorder</name>
+    <message>
+        <source>WhatsAppGo is not allowed to use the microphone. Allow it in System Settings, under Privacy &amp; Security.</source>
+        <translation>WhatsAppGo no tiene permiso para usar el micrófono. Permítelo en Ajustes del Sistema, en Privacidad y seguridad.</translation>
     </message>
 </context>
 <context>

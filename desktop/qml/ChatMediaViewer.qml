@@ -341,7 +341,7 @@ FocusScope {
 
         RowLayout {
             anchors.left: parent.left
-            anchors.leftMargin: 20
+            anchors.leftMargin: Math.max(20, Window.window ? Window.window.windowButtonsWidth || 0 : 0)
             anchors.right: toolbarActions.left
             anchors.rightMargin: 12
             anchors.verticalCenter: parent.verticalCenter

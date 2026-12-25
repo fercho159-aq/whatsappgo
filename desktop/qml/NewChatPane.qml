@@ -39,7 +39,7 @@ Rectangle {
         return jid.endsWith("@g.us") ? qsTr("Group") : qsTr("Contact · %1").arg(local.slice(-4))
     }
 
-    color: Theme.surface
+    color: Theme.navigation
     border.color: Theme.border
 
     ColumnLayout {
@@ -49,24 +49,24 @@ Rectangle {
         Rectangle {
             Layout.fillWidth: true
             Layout.preferredHeight: 64
-            color: Theme.surface
+            color: "transparent"
 
             RowLayout {
                 anchors.fill: parent
-                anchors.leftMargin: 12
-                anchors.rightMargin: 12
+                anchors.leftMargin: 8
+                anchors.rightMargin: 8
                 spacing: 8
 
                 ThemedToolButton {
-                    Layout.preferredWidth: 48
-                    Layout.preferredHeight: 48
+                    Layout.preferredWidth: 40
+                    Layout.preferredHeight: 40
                     iconSource: "back.svg"
                     iconSize: 22
                     Accessible.name: qsTr("Back to chats")
                     onClicked: root.closeRequested()
                     background: Rectangle {
-                        radius: 24
-                        color: parent.down ? Theme.pressedRow : parent.hovered || parent.activeFocus ? Theme.hoverRow : "transparent"
+                        radius: width / 2
+                        color: parent.down ? Theme.navigationPressed : parent.hovered || parent.activeFocus ? Theme.navigationHover : "transparent"
                         border.width: parent.activeFocus ? 2 : 0
                         border.color: Theme.primary
                     }
@@ -76,8 +76,8 @@ Rectangle {
                     Layout.fillWidth: true
                     text: qsTr("New chat")
                     color: Theme.text
-                    font.pixelSize: 21
-                    font.weight: Font.Medium
+                    font.pixelSize: Theme.fontLargeTitle
+                    font.weight: Font.DemiBold
                 }
             }
 
@@ -93,25 +93,25 @@ Rectangle {
         Rectangle {
             Layout.fillWidth: true
             Layout.preferredHeight: 64
-            color: Theme.surface
+            color: "transparent"
 
             Rectangle {
                 anchors.fill: parent
-                anchors.leftMargin: 12
-                anchors.rightMargin: 12
-                anchors.topMargin: 8
-                anchors.bottomMargin: 8
-                radius: height / 2
-                color: Theme.surfaceMuted
+                anchors.leftMargin: 8
+                anchors.rightMargin: 8
+                anchors.topMargin: 14
+                anchors.bottomMargin: 14
+                radius: Theme.radiusMedium
+                color: Theme.input
                 border.width: searchField.activeFocus ? 2 : 0
                 border.color: Theme.primary
 
                 TintedIcon {
                     anchors.left: parent.left
-                    anchors.leftMargin: 16
+                    anchors.leftMargin: 12
                     anchors.verticalCenter: parent.verticalCenter
-                    width: 20
-                    height: 20
+                    width: 16
+                    height: 16
                     source: Qt.resolvedUrl("icons/search.svg")
                     tint: Theme.icon
                 }
@@ -119,11 +119,14 @@ Rectangle {
                 TextField {
                     id: searchField
                     anchors.fill: parent
-                    leftPadding: 48
-                    rightPadding: 14
+                    leftPadding: 36
+                    rightPadding: 12
+                    topPadding: 0
+                    bottomPadding: 0
+                    verticalAlignment: TextInput.AlignVCenter
                     placeholderText: qsTr("Search name or number")
                     color: Theme.text
-                    font.pixelSize: 14
+                    font.pixelSize: Theme.fontControl
                     Accessible.name: qsTr("Search contacts")
                     background: Item {}
                     Keys.onEscapePressed: root.closeRequested()
@@ -135,6 +138,8 @@ Rectangle {
             id: contactsList
             Layout.fillWidth: true
             Layout.fillHeight: true
+            Layout.leftMargin: 8
+            Layout.rightMargin: 8
             model: root.filteredChats
             clip: true
             reuseItems: true
@@ -155,21 +160,22 @@ Rectangle {
                         required property var modelData
                         objectName: "newChatAction_" + modelData.action
                         width: contactsList.width
-                        height: 72
-                        leftPadding: 16
-                        rightPadding: 16
+                        height: 64
+                        leftPadding: 8
+                        rightPadding: 12
                         hoverEnabled: true
                         background: Rectangle {
-                            color: parent.down ? Theme.pressedRow : parent.hovered || parent.activeFocus ? Theme.hoverRow : Theme.surface
+                            radius: Theme.radiusMedium
+                            color: parent.down ? Theme.navigationPressed : parent.hovered || parent.activeFocus ? Theme.navigationHover : "transparent"
                             border.width: parent.activeFocus ? 2 : 0
                             border.color: Theme.primary
                         }
                         contentItem: RowLayout {
-                            spacing: 16
+                            spacing: 12
                             Rectangle {
-                                Layout.preferredWidth: 48
-                                Layout.preferredHeight: 48
-                                radius: 24
+                                Layout.preferredWidth: 49
+                                Layout.preferredHeight: 49
+                                radius: width / 2
                                 color: Theme.primary
                                 TintedIcon {
                                     anchors.centerIn: parent
@@ -183,7 +189,8 @@ Rectangle {
                                 Layout.fillWidth: true
                                 text: modelData.title
                                 color: Theme.text
-                                font.pixelSize: 16
+                                font.pixelSize: Theme.fontBody
+                                font.weight: Font.Medium
                             }
                         }
                         Accessible.name: modelData.title
@@ -206,31 +213,34 @@ Rectangle {
                 Rectangle {
                     id: phoneEditor
                     width: parent.width
-                    height: visible ? 74 : 0
+                    height: visible ? 56 : 0
                     visible: false
-                    color: Theme.surface
+                    color: "transparent"
                     clip: true
                     RowLayout {
                         anchors.fill: parent
-                        anchors.leftMargin: 16
-                        anchors.rightMargin: 16
+                        anchors.leftMargin: 0
+                        anchors.rightMargin: 0
                         spacing: 8
                         Rectangle {
                             Layout.fillWidth: true
-                            Layout.preferredHeight: 46
-                            radius: 23
-                            color: Theme.surfaceMuted
+                            Layout.preferredHeight: 36
+                            radius: Theme.radiusMedium
+                            color: Theme.input
                             border.width: phoneField.activeFocus ? 2 : 1
                             border.color: phoneField.activeFocus ? Theme.primary : Theme.border
                             TextField {
                                 id: phoneField
                                 anchors.fill: parent
-                                leftPadding: 16
-                                rightPadding: 16
+                                leftPadding: 12
+                                rightPadding: 12
+                                topPadding: 0
+                                bottomPadding: 0
+                                verticalAlignment: TextInput.AlignVCenter
                                 placeholderText: qsTr("International phone number")
                                 inputMethodHints: Qt.ImhDialableCharactersOnly
                                 color: Theme.text
-                                font.pixelSize: 14
+                                font.pixelSize: Theme.fontControl
                                 background: Item {}
                                 Accessible.name: qsTr("Phone number in international format")
                                 onAccepted: if (text.trim()) root.phoneRequested(text.trim())
@@ -238,20 +248,31 @@ Rectangle {
                         }
                         Button {
                             Layout.preferredWidth: 72
-                            Layout.preferredHeight: 46
+                            Layout.preferredHeight: 36
                             text: qsTr("Chat")
                             enabled: Boolean(phoneField.text.trim())
                             contentItem: Label {
                                 text: parent.text
                                 color: parent.enabled ? Theme.primaryText : Theme.textMuted
-                                font.pixelSize: 14
+                                font.pixelSize: Theme.fontControl
                                 font.weight: Font.DemiBold
                                 horizontalAlignment: Text.AlignHCenter
                                 verticalAlignment: Text.AlignVCenter
                             }
                             background: Rectangle {
-                                radius: 23
+                                radius: Theme.radiusMedium
                                 color: parent.enabled ? Theme.primary : Theme.surfaceMuted
+                                opacity: parent.down ? 0.8 : parent.hovered ? 0.9 : 1
+                                // Outside the button: a ring of the fill's colour would not show on it.
+                                Rectangle {
+                                    anchors.fill: parent
+                                    anchors.margins: -3
+                                    radius: parent.radius + 3
+                                    color: "transparent"
+                                    border.width: 2
+                                    border.color: Theme.primary
+                                    visible: parent.parent.visualFocus
+                                }
                             }
                             onClicked: root.phoneRequested(phoneField.text.trim())
                         }
@@ -259,54 +280,58 @@ Rectangle {
                 }
 
                 Label {
-                    width: parent.width - 32
-                    height: 42
-                    leftPadding: 16
+                    width: parent.width
+                    height: 36
+                    leftPadding: 8
                     text: qsTr("Contacts and recent chats")
                     color: Theme.textMuted
-                    font.pixelSize: 13
+                    font.pixelSize: Theme.fontSmall
+                    font.weight: Font.DemiBold
                     verticalAlignment: Text.AlignVCenter
                 }
             }
 
             delegate: ItemDelegate {
                 required property var modelData
+                id: contactDelegate
                 width: contactsList.width
-                height: 80
-                leftPadding: 16
-                rightPadding: 16
+                height: 72
+                leftPadding: 8
+                rightPadding: 12
                 hoverEnabled: true
                 background: Rectangle {
-                    color: parent.down ? Theme.pressedRow : parent.hovered || parent.activeFocus ? Theme.hoverRow : Theme.surface
+                    radius: Theme.radiusMedium
+                    color: parent.down ? Theme.navigationPressed : parent.hovered || parent.activeFocus ? Theme.navigationHover : "transparent"
                     border.width: parent.activeFocus ? 2 : 0
                     border.color: Theme.primary
                 }
                 contentItem: RowLayout {
-                    spacing: 14
+                    spacing: 12
                     Avatar {
-                        Layout.preferredWidth: 52
-                        Layout.preferredHeight: 52
-                        diameter: 52
+                        Layout.preferredWidth: 49
+                        Layout.preferredHeight: 49
+                        diameter: 49
+                        fill: contactDelegate.down ? Theme.surface : Theme.avatar
                         title: root.displayTitle(modelData)
                         source: Theme.fileUrl(modelData.avatar_path)
                     }
                     ColumnLayout {
                         Layout.fillWidth: true
                         Layout.minimumWidth: 0
-                        spacing: 3
+                        spacing: 2
                         Label {
                             Layout.fillWidth: true
                             text: root.displayTitle(modelData)
                             color: Theme.text
-                            font.pixelSize: 16
+                            font.pixelSize: Theme.fontBody
                             font.weight: Font.Medium
                             elide: Text.ElideRight
                         }
                         Label {
                             Layout.fillWidth: true
                             text: modelData.is_group ? qsTr("Group") : (modelData.last_message || qsTr("WhatsApp contact"))
-                            color: Theme.textMuted
-                            font.pixelSize: 13
+                            color: contactDelegate.down ? Theme.text : Theme.textMuted
+                            font.pixelSize: Theme.fontControl
                             elide: Text.ElideRight
                         }
                     }

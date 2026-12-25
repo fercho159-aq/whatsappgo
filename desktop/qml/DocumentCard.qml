@@ -25,6 +25,7 @@ AbstractButton {
         if (bytes < 1073741824) return qsTr("%1 MB").arg((bytes / 1048576).toFixed(1))
         return qsTr("%1 GB").arg((bytes / 1073741824).toFixed(1))
     }
+    readonly property bool outgoing: Boolean(message.from_me)
     readonly property bool downloading: backend.documentDownloads.indexOf(
         String(message.chat_jid || "") + "/" + String(message.id || "")) >= 0
     readonly property color badgeColor: fileType === "PDF" ? Theme.documentPdf : Theme.attachmentDocument
@@ -49,14 +50,15 @@ AbstractButton {
     HoverHandler { cursorShape: Qt.PointingHandCursor }
 
     background: Rectangle {
-        radius: 6
-        color: root.message.from_me ? Qt.darker(Theme.outgoingBubble, 1.06) : Theme.surfaceMuted
+        // The bubble's own corner, less the gutter between the two.
+        radius: Theme.radiusLarge - Theme.spacingSmall
+        color: root.outgoing ? Theme.outgoingInset : Theme.replyBackground
         border.width: root.visualFocus ? 2 : 0
-        border.color: Theme.primary
+        border.color: root.outgoing ? Theme.outgoingText : Theme.primary
         Rectangle {
             anchors.fill: parent
             radius: parent.radius
-            color: Theme.text
+            color: root.outgoing ? Theme.outgoingText : Theme.text
             opacity: root.down ? 0.08 : root.hovered ? 0.035 : 0
         }
     }
@@ -95,11 +97,12 @@ AbstractButton {
                 textFormat: Text.PlainText
                 font.pixelSize: 7
                 font.bold: true
-                color: Theme.primaryText
+                color: root.fileType === "PDF" ? "#FFFFFF" : Theme.primaryText
             }
             BusyIndicator {
                 anchors.fill: parent
                 running: root.downloading
+                palette.text: root.outgoing ? Theme.outgoingText : Theme.text
                 visible: running
             }
         }
@@ -113,7 +116,7 @@ AbstractButton {
                 Layout.minimumWidth: 0
                 text: root.fileName
                 textFormat: Text.PlainText
-                color: Theme.text
+                color: root.outgoing ? Theme.outgoingText : Theme.text
                 font.pixelSize: 14
                 wrapMode: Text.Wrap
                 maximumLineCount: 2
@@ -124,8 +127,8 @@ AbstractButton {
                 Layout.fillWidth: true
                 text: root.downloading ? qsTr("Downloading…") : root.fileType + (root.fileSize ? " · " + root.fileSize : "")
                 textFormat: Text.PlainText
-                color: Theme.textMuted
-                font.pixelSize: 11
+                color: root.outgoing ? Theme.outgoingTextMuted : Theme.textMuted
+                font.pixelSize: Theme.fontMeta
                 elide: Text.ElideRight
             }
         }

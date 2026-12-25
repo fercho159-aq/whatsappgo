@@ -63,8 +63,8 @@ Drawer {
             Label {
                 Layout.fillWidth: true
                 text: qsTr("WhatsAppGo settings")
-                font.pixelSize: 20
-                font.weight: Font.Medium
+                font.pixelSize: Theme.fontTitle
+                font.weight: Font.DemiBold
                 color: Theme.text
                 elide: Text.ElideRight
             }
@@ -75,7 +75,7 @@ Drawer {
                 iconSource: Qt.resolvedUrl("icons/close.svg")
                 Accessible.name: qsTr("Close settings without saving changes")
                 onClicked: root.close()
-                background: Rectangle { radius: 20; color: parent.hovered ? Theme.hoverRow : "transparent" }
+                background: Rectangle { radius: width / 2; color: parent.down ? Theme.pressedRow : parent.hovered ? Theme.hoverRow : "transparent"; border.width: parent.visualFocus ? 2 : 0; border.color: Theme.primary }
             }
         }
         Rectangle { Layout.fillWidth: true; height: 1; color: Theme.border }
@@ -100,17 +100,17 @@ Drawer {
                     Label {
                         text: qsTr("GIF providers")
                         color: Theme.text
-                        font.pixelSize: 18
-                        font.weight: Font.Medium
+                        font.pixelSize: Theme.fontBody
+                        font.weight: Font.DemiBold
                     }
                     Label {
                         Layout.fillWidth: true
                         text: qsTr("Search and send GIFs from the chat emoji picker using your own API key. GIPHY includes trending GIFs; KLIPY includes featured GIFs. Both support keyword search. Saving a key does not verify it.")
                         color: Theme.textMuted
-                        font.pixelSize: 14
+                        font.pixelSize: Theme.fontSmall
                         wrapMode: Text.Wrap
                     }
-                    Label { text: qsTr("Preferred provider"); color: Theme.text; font.pixelSize: 14 }
+                    Label { text: qsTr("Preferred provider"); color: Theme.text; font.pixelSize: Theme.fontControl }
                     RowLayout {
                         spacing: 12
                         Repeater {
@@ -141,7 +141,7 @@ Drawer {
                                     Layout.fillWidth: true
                                     text: modelData.name + qsTr(" API key")
                                     color: Theme.text
-                                    font.pixelSize: 14
+                                    font.pixelSize: Theme.fontControl
                                     font.weight: Font.Medium
                                 }
                                 Button {
@@ -178,7 +178,7 @@ Drawer {
                                 visible: modelData.value === "tenor"
                                 text: qsTr("Google retired the Tenor API on June 30, 2026. You can retain a legacy key, but Tenor cannot be selected for GIF search.")
                                 color: Theme.textMuted
-                                font.pixelSize: 13
+                                font.pixelSize: Theme.fontSmall
                                 wrapMode: Text.Wrap
                             }
                         }
@@ -188,7 +188,7 @@ Drawer {
                         Layout.topMargin: 14
                         text: qsTr("Keys are stored locally, not encrypted or synced to WhatsApp. On Linux, only your user can read the saved file. Clear a field and press Save to remove its key. These settings apply to all accounts on this computer.")
                         color: Theme.textMuted
-                        font.pixelSize: 13
+                        font.pixelSize: Theme.fontSmall
                         wrapMode: Text.Wrap
                     }
                 }
@@ -205,7 +205,7 @@ Drawer {
             text: root.statusText
             color: root.saveFailed ? Theme.danger : Theme.primary
             wrapMode: Text.Wrap
-            font.pixelSize: 14
+            font.pixelSize: Theme.fontControl
         }
         RowLayout {
             Layout.fillWidth: true
@@ -223,13 +223,18 @@ Drawer {
                 objectName: "appSettingsSaveButton"
                 text: qsTr("Save")
                 implicitWidth: 90
-                implicitHeight: 40
+                implicitHeight: 32
                 onClicked: root.save()
-                background: Rectangle { radius: 20; color: saveButton.down ? Qt.darker(Theme.primary, 1.12) : Theme.primary }
+                background: Rectangle {
+                    radius: Theme.radiusSmall
+                    color: saveButton.down ? Qt.darker(Theme.primary, 1.2) : saveButton.hovered ? Qt.darker(Theme.primary, 1.1) : Theme.primary
+                    border.width: saveButton.visualFocus ? 2 : 0
+                    border.color: Theme.text
+                }
                 contentItem: Label {
                     text: saveButton.text
                     color: Theme.primaryText
-                    font.pixelSize: 14
+                    font.pixelSize: Theme.fontControl
                     font.weight: Font.Medium
                     horizontalAlignment: Text.AlignHCenter
                     verticalAlignment: Text.AlignVCenter

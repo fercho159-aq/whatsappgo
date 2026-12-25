@@ -13,9 +13,9 @@ ItemDelegate {
     Accessible.name: (member.is_self ? qsTr("You") : String(member.name || ""))
         + (member.is_admin ? ", " + qsTr("Group admin") : "")
     background: Rectangle {
-        radius: 10
+        radius: Theme.radiusMedium
         color: root.down ? Theme.pressedRow : root.hovered ? Theme.hoverRow : "transparent"
-        border.width: root.activeFocus ? 1 : 0
+        border.width: root.visualFocus ? 2 : 0
         border.color: Theme.primary
     }
     contentItem: RowLayout {
@@ -38,9 +38,9 @@ ItemDelegate {
             visible: Boolean(root.member.is_admin)
             implicitWidth: badge.implicitWidth + 12
             implicitHeight: 24
-            radius: 4
+            radius: Theme.radiusSmall
             color: Theme.primaryContainer
-            Label { id: badge; anchors.centerIn: parent; text: qsTr("Group admin"); color: Theme.filterChipSelectedText; font.pixelSize: 11 }
+            Label { id: badge; anchors.centerIn: parent; text: qsTr("Group admin"); color: Theme.primaryContainerText; font.pixelSize: Theme.fontMeta }
         }
     }
     function fetchAvatar() {

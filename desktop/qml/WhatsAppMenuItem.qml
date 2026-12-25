@@ -36,8 +36,9 @@ ItemDelegate {
     Accessible.checked: checkable && checked
 
     background: Rectangle {
-        color: root.down ? Theme.pressedRow : root.hovered || root.activeFocus ? Theme.hoverRow : "transparent"
-        radius: 5
+        // hoverRow is too close to the dark menu's own fill to be seen.
+        color: root.down ? Theme.pressedRow : root.hovered || root.activeFocus ? Theme.selectedRow : "transparent"
+        radius: Theme.radiusSmall
         border.color: root.activeFocus ? Theme.primary : "transparent"
         border.width: root.activeFocus ? 2 : 0
     }
@@ -62,7 +63,7 @@ ItemDelegate {
             Layout.minimumWidth: 0
             text: root.text
             color: root.destructive ? Theme.danger : Theme.text
-            font.pixelSize: 14
+            font.pixelSize: Theme.fontControl
             verticalAlignment: Text.AlignVCenter
             elide: Text.ElideRight
         }
@@ -71,7 +72,7 @@ ItemDelegate {
             Layout.alignment: Qt.AlignVCenter
             visible: root.trailingText.length > 0
             text: root.trailingText
-            color: Theme.primary
+            color: root.hovered || root.activeFocus ? Theme.text : Theme.primary
             font.pixelSize: 12
             font.weight: Font.DemiBold
             verticalAlignment: Text.AlignVCenter

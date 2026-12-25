@@ -104,7 +104,7 @@ WhatsAppDialog {
 
     Rectangle {
         Layout.fillWidth: true
-        radius: 8
+        radius: Theme.radiusMedium
         color: Theme.surfaceMuted
         visible: root.messageText !== ""
         implicitHeight: preview.implicitHeight + 20
@@ -144,10 +144,10 @@ WhatsAppDialog {
                         root.chooseHour(modelData.day, modelData.hour)
                 }
                 background: Rectangle {
-                    radius: 16
+                    radius: Theme.radiusSmall
                     color: parent.hovered ? Theme.hoverRow : "transparent"
-                    border.color: Theme.border
-                    border.width: 1
+                    border.color: parent.visualFocus ? Theme.primary : Theme.border
+                    border.width: parent.visualFocus ? 2 : 1
                 }
                 contentItem: Label {
                     id: presetLabel

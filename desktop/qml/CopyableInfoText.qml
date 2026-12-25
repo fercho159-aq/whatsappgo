@@ -35,7 +35,7 @@ Item {
     RowLayout {
         // Center the text and its action as one compact unit. Measuring an
         // unwrapped label keeps this independent of the editor's wrap width.
-        width: Math.min(root.width, Math.ceil(naturalMeasure.implicitWidth) + (copyButton.visible ? 30 : 0) + (editButton.visible ? 30 : 0))
+        width: Math.min(root.width, Math.ceil(naturalMeasure.implicitWidth) + (copyButton.visible ? 34 : 0) + (editButton.visible ? 34 : 0))
         height: parent.height
         x: root.centered ? Math.round((root.width - width) / 2) : 0
         spacing: 2
@@ -77,8 +77,8 @@ Item {
         ThemedToolButton {
             id: copyButton
             objectName: root.objectName + "CopyButton"
-            Layout.preferredWidth: 28
-            Layout.preferredHeight: 28
+            Layout.preferredWidth: 32
+            Layout.preferredHeight: 32
             visible: root.copyEnabled
             iconSize: 14
             iconSource: Qt.resolvedUrl(copiedTimer.running ? "icons/check.svg" : "icons/copy.svg")
@@ -89,17 +89,17 @@ Item {
             ToolTip.text: copiedTimer.running ? qsTr("Copied") : root.copyLabel
             onClicked: root.copyValue(root.text)
             background: Rectangle {
-                radius: 14
+                radius: 16
                 color: copyButton.down ? Theme.pressedRow : copyButton.hovered ? Theme.hoverRow : "transparent"
-                border.width: copyButton.activeFocus ? 1 : 0
+                border.width: copyButton.activeFocus ? 2 : 0
                 border.color: Theme.primary
             }
         }
         ThemedToolButton {
             id: editButton
             objectName: root.objectName + "EditButton"
-            Layout.preferredWidth: 28
-            Layout.preferredHeight: 28
+            Layout.preferredWidth: 32
+            Layout.preferredHeight: 32
             visible: root.editEnabled
             iconSize: 14
             iconSource: Qt.resolvedUrl("icons/edit.svg")
@@ -109,9 +109,9 @@ Item {
             ToolTip.text: root.editLabel
             onClicked: root.editRequested()
             background: Rectangle {
-                radius: 14
+                radius: 16
                 color: editButton.down ? Theme.pressedRow : editButton.hovered ? Theme.hoverRow : "transparent"
-                border.width: editButton.activeFocus ? 1 : 0
+                border.width: editButton.activeFocus ? 2 : 0
                 border.color: Theme.primary
             }
         }

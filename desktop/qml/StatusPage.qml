@@ -8,6 +8,7 @@ RowLayout {
     property var groups: []
     property string ownName: qsTr("My status")
     property url ownAvatar
+    property real listWidth: 360
     signal groupRequested(int index)
     signal avatarRequested(string jid)
     signal textStatusRequested()
@@ -25,10 +26,16 @@ RowLayout {
     }
 
     Rectangle {
-        Layout.preferredWidth: Math.max(420, Math.min(560, root.width * 0.34))
+        Layout.preferredWidth: root.listWidth
         Layout.fillHeight: true
-        color: Theme.surface
-        border.color: Theme.border
+        color: Theme.navigation
+
+        Rectangle {
+            anchors.right: parent.right
+            width: 1
+            height: parent.height
+            color: Theme.border
+        }
 
         ColumnLayout {
             anchors.fill: parent
@@ -37,31 +44,36 @@ RowLayout {
             RowLayout {
                 Layout.fillWidth: true
                 Layout.preferredHeight: 64
-                Layout.leftMargin: 24
-                Layout.rightMargin: 16
+                Layout.leftMargin: 16
+                Layout.rightMargin: 8
 
                 Label {
                     Layout.fillWidth: true
                     text: qsTr("Status")
                     color: Theme.text
-                    font.pixelSize: 22
+                    font.pixelSize: Theme.fontLargeTitle
                     font.weight: Font.DemiBold
                 }
                 ThemedToolButton {
                     id: statusMenuButton
                     objectName: "statusMenuButton"
-                    Layout.preferredWidth: 44
-                    Layout.preferredHeight: 44
+                    Layout.preferredWidth: 40
+                    Layout.preferredHeight: 40
                     iconSource: Qt.resolvedUrl("icons/menu.svg")
                     Accessible.name: qsTr("Status menu")
                     onClicked: statusMenu.toggleUnder(statusMenuButton)
-                    background: Rectangle { radius: 22; color: parent.hovered ? Theme.hoverRow : "transparent" }
+                    background: Rectangle {
+                        radius: width / 2
+                        color: parent.down ? Theme.navigationPressed : parent.hovered ? Theme.navigationHover : "transparent"
+                        border.width: parent.visualFocus ? 2 : 0
+                        border.color: Theme.primary
+                    }
                 }
                 ThemedToolButton {
                     id: addStatusButton
                     objectName: "addStatusButton"
-                    Layout.preferredWidth: 44
-                    Layout.preferredHeight: 44
+                    Layout.preferredWidth: 40
+                    Layout.preferredHeight: 40
                     Accessible.name: qsTr("Add status update")
                     onClicked: addStatusMenu.toggleUnder(addStatusButton)
                     contentItem: Label {
@@ -71,24 +83,36 @@ RowLayout {
                         horizontalAlignment: Text.AlignHCenter
                         verticalAlignment: Text.AlignVCenter
                     }
-                    background: Rectangle { radius: 22; color: parent.hovered ? Theme.hoverRow : "transparent" }
+                    background: Rectangle {
+                        radius: width / 2
+                        color: parent.down ? Theme.navigationPressed : parent.hovered ? Theme.navigationHover : "transparent"
+                        border.width: parent.visualFocus ? 2 : 0
+                        border.color: Theme.primary
+                    }
                 }
             }
 
             ItemDelegate {
                 Layout.fillWidth: true
-                Layout.preferredHeight: 86
-                leftPadding: 24
-                rightPadding: 20
-                background: Rectangle { color: parent.hovered ? Theme.hoverRow : Theme.surface }
+                Layout.leftMargin: 8
+                Layout.rightMargin: 8
+                Layout.preferredHeight: 72
+                leftPadding: 8
+                rightPadding: 12
+                background: Rectangle {
+                    radius: Theme.radiusMedium
+                    color: parent.down ? Theme.navigationPressed : parent.hovered ? Theme.navigationHover : "transparent"
+                    border.width: parent.visualFocus ? 2 : 0
+                    border.color: Theme.primary
+                }
                 contentItem: RowLayout {
-                    spacing: 14
+                    spacing: 12
                     Item {
                         Layout.preferredWidth: 56
-                        Layout.preferredHeight: 56
+                        Layout.preferredHeight: 49
                         Avatar {
-                            anchors.fill: parent
-                            diameter: 56
+                            anchors.centerIn: parent
+                            diameter: 49
                             title: root.ownName
                             source: root.ownAvatar
                             fallbackIdentity: !root.ownAvatar
@@ -100,7 +124,7 @@ RowLayout {
                             height: 22
                             radius: 11
                             color: Theme.primary
-                            border.color: Theme.surface
+                            border.color: Theme.navigation
                             border.width: 2
                             Label {
                                 anchors.centerIn: parent
@@ -118,14 +142,14 @@ RowLayout {
                             Layout.fillWidth: true
                             text: qsTr("My status")
                             color: Theme.text
-                            font.pixelSize: 16
+                            font.pixelSize: Theme.fontBody
                             font.weight: Font.Medium
                         }
                         Label {
                             Layout.fillWidth: true
                             text: qsTr("Click to add a status update")
                             color: Theme.textMuted
-                            font.pixelSize: 14
+                            font.pixelSize: Theme.fontControl
                             elide: Text.ElideRight
                         }
                     }
@@ -134,13 +158,13 @@ RowLayout {
 
             Label {
                 Layout.fillWidth: true
-                Layout.leftMargin: 24
-                Layout.topMargin: 24
-                Layout.bottomMargin: 12
+                Layout.leftMargin: 16
+                Layout.topMargin: 16
+                Layout.bottomMargin: 8
                 text: qsTr("RECENT")
                 color: Theme.textMuted
-                font.pixelSize: 12
-                font.weight: Font.Medium
+                font.pixelSize: Theme.fontSmall
+                font.weight: Font.DemiBold
             }
 
             ListView {
@@ -148,6 +172,8 @@ RowLayout {
                 objectName: "statusGroupList"
                 Layout.fillWidth: true
                 Layout.fillHeight: true
+                Layout.leftMargin: 8
+                Layout.rightMargin: 8
                 model: root.groups
                 clip: true
                 reuseItems: true
@@ -158,18 +184,21 @@ RowLayout {
                     required property var modelData
                     required property int index
                     width: ListView.view.width
-                    height: 90
-                    leftPadding: 24
-                    rightPadding: 20
+                    height: 72
+                    leftPadding: 8
+                    rightPadding: 12
                     background: Rectangle {
-                        color: parent.hovered ? Theme.hoverRow : Theme.surface
+                        radius: Theme.radiusMedium
+                        color: parent.down ? Theme.navigationPressed : parent.hovered ? Theme.navigationHover : "transparent"
+                        border.width: parent.visualFocus ? 2 : 0
+                        border.color: Theme.primary
                     }
                     contentItem: RowLayout {
-                        spacing: 14
+                        spacing: 12
                         StatusAvatar {
-                            Layout.preferredWidth: 60
-                            Layout.preferredHeight: 60
-                            diameter: 60
+                            Layout.preferredWidth: 56
+                            Layout.preferredHeight: 56
+                            diameter: 56
                             title: modelData.sender_name || "?"
                             source: Theme.fileUrl(modelData.avatar_path)
                             itemCount: modelData.items ? modelData.items.length : 1
@@ -177,12 +206,12 @@ RowLayout {
                         ColumnLayout {
                             Layout.fillWidth: true
                             Layout.minimumWidth: 0
-                            spacing: 3
+                            spacing: 2
                             Label {
                                 Layout.fillWidth: true
                                 text: modelData.sender_name || qsTr("Unknown contact")
                                 color: Theme.text
-                                font.pixelSize: 16
+                                font.pixelSize: Theme.fontBody
                                 font.weight: Font.Medium
                                 elide: Text.ElideRight
                             }
@@ -190,7 +219,7 @@ RowLayout {
                                 Layout.fillWidth: true
                                 text: root.relativeTime(modelData.latest_at)
                                 color: Theme.textMuted
-                                font.pixelSize: 14
+                                font.pixelSize: Theme.fontControl
                                 elide: Text.ElideRight
                             }
                         }
@@ -231,8 +260,10 @@ RowLayout {
             Label {
                 Layout.fillWidth: true
                 text: qsTr("Share status updates")
+                wrapMode: Text.Wrap
                 color: Theme.text
-                font.pixelSize: 29
+                font.pixelSize: Theme.fontLargeTitle
+                font.weight: Font.DemiBold
                 horizontalAlignment: Text.AlignHCenter
             }
             Label {

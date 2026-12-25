@@ -57,9 +57,14 @@ protected:
             "\\x{FE0F}?[\\x{1F3FB}-\\x{1F3FF}]?)*"
             "[\\x{E0020}-\\x{E007F}]*)+"));
         QTextCharFormat format;
+#ifdef Q_OS_MACOS
+        // Asking first for a family that is missing makes Qt search every font.
+        format.setFontFamilies({QStringLiteral("Apple Color Emoji")});
+#else
         format.setFontFamilies({QStringLiteral("Noto Color Emoji"),
                                 QStringLiteral("Apple Color Emoji"),
                                 QStringLiteral("Segoe UI Emoji")});
+#endif
         auto matches = emoji.globalMatch(text);
         while (matches.hasNext()) {
             const auto match = matches.next();

@@ -31,12 +31,12 @@ Popup {
     anchors.centerIn: parent
     width: Math.min(480, parent ? parent.width - 32 : 480)
     height: Math.min(590, parent ? parent.height - 32 : 590)
-    padding: 20
+    padding: Theme.spacingXLarge
     modal: true
     focus: true
     closePolicy: Popup.NoAutoClose
     Overlay.modal: Rectangle { color: Theme.dark ? "#B3000000" : "#99000000" }
-    background: Rectangle { color: Theme.surface; radius: 12; border.color: Theme.border }
+    background: Rectangle { color: Theme.surfaceRaised; radius: Theme.radiusLarge; border.color: Theme.border }
 
     function showFor(replyTo) {
         targetProfile = client.profile
@@ -130,8 +130,8 @@ Popup {
             Label {
                 Layout.fillWidth: true
                 text: root.reviewing ? qsTr("Review contact") : qsTr("Share a contact")
-                font.pixelSize: 20
-                font.weight: Font.Medium
+                font.pixelSize: Theme.fontTitle
+                font.weight: Font.DemiBold
                 color: Theme.text
             }
         }
@@ -193,7 +193,7 @@ Popup {
                 Accessible.name: String(modelData.name) + ", " + String(modelData.phone)
                 onClicked: root.review(String(modelData.name), String(modelData.phone))
                 background: Rectangle {
-                    radius: 8
+                    radius: Theme.radiusMedium
                     color: parent.hovered || parent.activeFocus ? Theme.hoverRow : "transparent"
                     border.width: parent.visualFocus ? 2 : 0
                     border.color: Theme.primary

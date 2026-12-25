@@ -36,12 +36,12 @@ Popup {
     anchors.centerIn: parent
     width: Math.min(520, parent ? parent.width - 32 : 520)
     height: Math.min(540, parent ? parent.height - 32 : 540)
-    padding: 20
+    padding: Theme.spacingXLarge
     modal: true
     focus: true
     closePolicy: Popup.NoAutoClose
     Overlay.modal: Rectangle { color: Theme.dark ? "#B3000000" : "#99000000" }
-    background: Rectangle { color: Theme.surface; radius: 12; border.color: Theme.border }
+    background: Rectangle { color: Theme.surfaceRaised; radius: Theme.radiusLarge; border.color: Theme.border }
 
     // Keep native radio/keyboard behavior, but use our semantic colors instead
     // of a desktop control style that may ignore the app's dark palette.
@@ -74,9 +74,9 @@ Popup {
             }
         }
         background: Rectangle {
-            radius: 8
+            radius: Theme.radiusMedium
             color: choice.down ? Theme.pressedRow : choice.hovered ? Theme.hoverRow : "transparent"
-            border.width: choice.activeFocus ? 1 : 0
+            border.width: choice.activeFocus ? 2 : 0
             border.color: Theme.primary
         }
     }
@@ -162,8 +162,8 @@ Popup {
                 Layout.fillWidth: true
                 text: root.setting ? root.setting.title : qsTr("Group permissions")
                 color: Theme.text
-                font.pixelSize: 20
-                font.weight: Font.Medium
+                font.pixelSize: Theme.fontTitle
+                font.weight: Font.DemiBold
                 wrapMode: Text.Wrap
             }
         }

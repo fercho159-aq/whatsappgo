@@ -33,12 +33,12 @@ Popup {
     anchors.centerIn: parent
     width: Math.min(560, parent ? parent.width - 32 : 560)
     height: Math.min(selected ? 340 : 600, parent ? parent.height - 32 : 600)
-    padding: 20
+    padding: Theme.spacingXLarge
     modal: true
     focus: true
     closePolicy: Popup.NoAutoClose
     Overlay.modal: Rectangle { color: Theme.dark ? "#B3000000" : "#99000000" }
-    background: Rectangle { color: Theme.surface; radius: 12; border.color: Theme.border }
+    background: Rectangle { color: Theme.surfaceRaised; radius: Theme.radiusLarge; border.color: Theme.border }
 
     function showForGroup() {
         const jid = String(client.selectedChat.jid || "")
@@ -136,7 +136,7 @@ Popup {
         Label {
             Layout.fillWidth: true
             text: root.selected ? (root.action === "approve" ? qsTr("Approve join request?") : qsTr("Reject join request?")) : qsTr("Pending join requests")
-            color: Theme.text; font.pixelSize: 20; font.weight: Font.Medium; wrapMode: Text.Wrap
+            color: Theme.text; font.pixelSize: Theme.fontTitle; font.weight: Font.DemiBold; wrapMode: Text.Wrap
         }
         TextField {
             id: search
@@ -151,7 +151,7 @@ Popup {
             color: Theme.text
             placeholderTextColor: Theme.textMuted
             onTextEdited: root.query = text
-            background: Rectangle { color: Theme.input; radius: 22; border.color: search.activeFocus ? Theme.primary : Theme.border }
+            background: Rectangle { color: Theme.input; radius: Theme.radiusMedium; border.color: search.activeFocus ? Theme.primary : Theme.border }
         }
         Label {
             visible: !root.selected && !root.loading && !root.error && root.canReview && !root.needsReload
@@ -256,10 +256,20 @@ Popup {
                     horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
                 }
                 background: Rectangle {
-                    radius: 22
+                    radius: Theme.radiusSmall
                     color: root.action === "reject" ? (confirmButton.hovered ? Theme.hoverRow : "transparent") : Theme.primary
                     border.color: root.action === "reject" ? Theme.danger : Theme.primary
-                    border.width: confirmButton.activeFocus ? 2 : 1
+                    border.width: 1
+                    // Outside the button: a ring inside a primary fill would not show.
+                    Rectangle {
+                        anchors.fill: parent
+                        anchors.margins: -3
+                        radius: parent.radius + 3
+                        color: "transparent"
+                        border.width: 2
+                        border.color: Theme.primary
+                        visible: confirmButton.activeFocus
+                    }
                 }
                 enabled: root.canReview && Boolean(root.selected) && !root.loading && !root.saving && !root.needsReload
                     && !root.client.groupActionBusy && root.client.status.connected === true

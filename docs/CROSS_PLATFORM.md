@@ -12,13 +12,18 @@ wrong, what changed, and what is still unverified.
 | Daemon and client can talk | Unix socket | named pipe | Unix socket |
 | Directories resolve | XDG | `%AppData%` / `%LocalAppData%` | `~/Library` |
 | Notifications | freedesktop service | desktop client | desktop client |
-| Qt client compiles | yes | yes, CI | yes, CI |
+| Qt client compiles | yes | yes, CI | yes, CI and a real Mac |
 | Packaging | deb, rpm, flatpak, AppImage | ZIP + Inno Setup | .app + DMG |
 
 Built and tested here on Linux. Windows and macOS desktop builds, tests and
 packaging passed CI for v0.1.6; they are not run on this development machine.
 That verifies compilation and automated behavior, not interactive use on a
 physical Windows or macOS desktop. Treat first-run behavior there as unverified.
+
+The macOS desktop build has since been built, tested (63 desktop tests) and used
+in a window with fictional data on a real Mac (Homebrew Qt 6.12, macOS 27). Not
+verified there: Developer ID signing, older macOS versions, and a real voice note
+arriving on a phone.
 
 ## What was actually blocking it
 
@@ -175,8 +180,9 @@ variable precisely so the tests cannot race it.
 
 ## Still open
 
-- The Qt build on Windows and macOS has only ever run in CI, never on a real
-  desktop of either. Expect first-run problems that no cross-compile can show.
+- The Qt build on Windows has only ever run in CI, never on a real desktop.
+  The macOS build has run on a real Mac (see above) but not on older macOS
+  versions. Expect first-run problems that no cross-compile can show.
 - Signing is wired but unexercised: no Developer ID certificate and no Windows
   code-signing certificate were available here, so both scripts fall back to
   producing unsigned output with a warning.

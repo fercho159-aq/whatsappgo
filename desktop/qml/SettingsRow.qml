@@ -16,7 +16,7 @@ ItemDelegate {
     property bool showChevron: false
     signal actionClicked()
 
-    implicitHeight: Math.max(description ? 68 : 56, contentItem.implicitHeight + 16)
+    implicitHeight: Math.max(description ? 56 : 44, contentItem.implicitHeight + 16)
     enabled: true
     opacity: enabled ? 1 : 0.5
     focusPolicy: Qt.StrongFocus
@@ -24,31 +24,41 @@ ItemDelegate {
     Accessible.description: description
 
     background: Rectangle {
-        radius: 10
-        color: root.down ? Theme.pressedRow : root.hovered ? Theme.hoverRow : "transparent"
+        radius: Theme.radiusSmall
+        color: root.down ? Theme.pressedRow : root.hovered ? Theme.selectedRow : "transparent"
         border.width: root.visualFocus ? 2 : 0
         border.color: Theme.primary
+        // A hairline above every row but the first of its card.
+        Rectangle {
+            visible: root.y > 0
+            x: Theme.spacingMedium
+            width: parent.width - 2 * x
+            height: 1
+            color: Theme.border
+        }
     }
 
     contentItem: RowLayout {
-        spacing: 16
+        spacing: Theme.spacingMedium
         TintedIcon {
-            Layout.leftMargin: 22
-            Layout.preferredWidth: 20
-            Layout.preferredHeight: 20
+            Layout.leftMargin: Theme.spacingMedium
+            Layout.preferredWidth: 18
+            Layout.preferredHeight: 18
+            visible: root.iconSource.toString() !== ""
             source: root.iconSource
             tint: root.destructive ? Theme.danger : Theme.icon
         }
         ColumnLayout {
+            Layout.leftMargin: root.iconSource.toString() !== "" ? 0 : Theme.spacingMedium
             Layout.fillWidth: true
             Layout.minimumWidth: 0
-            spacing: 3
+            spacing: 2
             Label {
                 Layout.fillWidth: true
                 text: root.text
                 textFormat: Text.PlainText
                 color: root.destructive ? Theme.danger : Theme.text
-                font.pixelSize: 15
+                font.pixelSize: Theme.fontBody
                 wrapMode: Text.Wrap
             }
             Label {
@@ -56,31 +66,31 @@ ItemDelegate {
                 visible: root.description !== ""
                 text: root.description
                 textFormat: Text.PlainText
-                color: Theme.textMuted
-                font.pixelSize: 13
+                color: Theme.dark && root.hovered ? Theme.text : Theme.textMuted
+                font.pixelSize: Theme.fontSmall
                 wrapMode: Text.Wrap
             }
         }
         Label {
             visible: root.trailingText !== ""
             text: root.trailingText
-            color: Theme.textMuted
-            font.pixelSize: 14
+            color: Theme.dark && root.hovered ? Theme.text : Theme.textMuted
+            font.pixelSize: Theme.fontControl
         }
         AbstractButton {
             id: action
             objectName: "settingsRowAction"
             visible: root.actionText !== ""
-            Layout.rightMargin: 22
+            Layout.rightMargin: Theme.spacingMedium
             implicitWidth: actionLabel.implicitWidth + 28
             implicitHeight: 32
             Accessible.name: root.actionText
             onClicked: root.actionClicked()
             background: Rectangle {
-                radius: 16
-                color: action.hovered ? Theme.hoverRow : "transparent"
-                border.width: 1
-                border.color: Theme.border
+                radius: Theme.radiusSmall
+                color: action.down ? Theme.pressedRow : action.hovered ? Theme.hoverRow : "transparent"
+                border.width: action.visualFocus ? 2 : 1
+                border.color: action.visualFocus ? Theme.primary : Theme.border
             }
             contentItem: Label {
                 id: actionLabel
@@ -93,12 +103,12 @@ ItemDelegate {
         }
         Item {
             visible: root.actionText === "" && !root.showChevron
-            Layout.rightMargin: 22
+            Layout.rightMargin: Theme.spacingMedium
             Layout.preferredWidth: 0
         }
         TintedIcon {
             visible: root.showChevron
-            Layout.rightMargin: 22
+            Layout.rightMargin: Theme.spacingMedium
             Layout.preferredWidth: 16
             Layout.preferredHeight: 16
             source: Qt.resolvedUrl("icons/chevron-right.svg")

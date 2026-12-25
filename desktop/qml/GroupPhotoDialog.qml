@@ -29,10 +29,10 @@ Popup {
     anchors.centerIn: parent
     width: Math.min(460, parent ? parent.width - 32 : 460)
     height: Math.min(560, parent ? parent.height - 32 : 560)
-    padding: 20; modal: true; focus: true
+    padding: Theme.spacingXLarge; modal: true; focus: true
     closePolicy: Popup.NoAutoClose
     Overlay.modal: Rectangle { color: Theme.dark ? "#B3000000" : "#99000000" }
-    background: Rectangle { color: Theme.surface; radius: 12; border.color: Theme.border }
+    background: Rectangle { color: Theme.surfaceRaised; radius: Theme.radiusLarge; border.color: Theme.border }
 
     function showForGroup() {
         const jid = String(client.selectedChat.jid || "")
@@ -98,7 +98,7 @@ Popup {
         Label {
             Layout.fillWidth: true
             text: root.removing ? qsTr("Remove group photo?") : qsTr("Edit group photo")
-            font.pixelSize: 20; font.weight: Font.Medium; color: Theme.text
+            font.pixelSize: Theme.fontTitle; font.weight: Font.DemiBold; color: Theme.text
         }
         Label {
             Layout.fillWidth: true
@@ -174,10 +174,20 @@ Popup {
                     horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
                 }
                 background: Rectangle {
-                    radius: 22
+                    radius: Theme.radiusSmall
                     color: root.removing ? (saveButton.hovered ? Theme.hoverRow : "transparent") : Theme.primary
                     border.color: root.removing ? Theme.danger : Theme.primary
-                    border.width: saveButton.activeFocus ? 2 : 1
+                    border.width: 1
+                    // Outside the button: a ring inside a primary fill would not show.
+                    Rectangle {
+                        anchors.fill: parent
+                        anchors.margins: -3
+                        radius: parent.radius + 3
+                        color: "transparent"
+                        border.width: 2
+                        border.color: Theme.primary
+                        visible: saveButton.activeFocus
+                    }
                 }
                 onClicked: {
                     root.saving = true; root.error = ""

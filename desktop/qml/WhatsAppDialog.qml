@@ -70,8 +70,8 @@ Popup {
     Overlay.modal: Rectangle { color: Theme.dark ? "#B3000000" : "#99000000" }
 
     background: Rectangle {
-        radius: 12
-        color: Theme.surface
+        radius: Theme.radiusLarge
+        color: Theme.surfaceRaised
         border.color: Theme.border
         border.width: 1
     }
@@ -96,27 +96,27 @@ Popup {
         Label {
             objectName: "dialogTitle"
             Layout.fillWidth: true
-            Layout.leftMargin: 24
-            Layout.rightMargin: 24
-            Layout.topMargin: 22
+            Layout.leftMargin: Theme.spacingXLarge
+            Layout.rightMargin: Theme.spacingXLarge
+            Layout.topMargin: Theme.spacingXLarge
             visible: root.title !== ""
             text: root.title
             color: Theme.text
-            font.pixelSize: 17
-            font.weight: Font.Medium
+            font.pixelSize: Theme.fontTitle
+            font.weight: Font.DemiBold
             wrapMode: Text.Wrap
         }
 
         Label {
             objectName: "dialogSubtitle"
             Layout.fillWidth: true
-            Layout.leftMargin: 24
-            Layout.rightMargin: 24
-            Layout.topMargin: root.title !== "" ? 8 : 22
+            Layout.leftMargin: Theme.spacingXLarge
+            Layout.rightMargin: Theme.spacingXLarge
+            Layout.topMargin: root.title !== "" ? Theme.spacing : Theme.spacingXLarge
             visible: root.subtitle !== ""
             text: root.subtitle
             color: Theme.textMuted
-            font.pixelSize: 14
+            font.pixelSize: Theme.fontControl
             wrapMode: Text.Wrap
         }
 
@@ -127,15 +127,16 @@ Popup {
             objectName: "dialogBody"
             Layout.fillWidth: true
             Layout.fillHeight: root.preferredHeight > 0
-            Layout.leftMargin: 24
-            Layout.rightMargin: 24
+            Layout.leftMargin: Theme.spacingXLarge
+            Layout.rightMargin: Theme.spacingXLarge
             Layout.topMargin: children.length > 0 ? 16 : 0
             spacing: 12
         }
 
         RowLayout {
             Layout.fillWidth: true
-            Layout.margins: 20
+            Layout.margins: Theme.spacingXLarge
+            Layout.topMargin: Theme.spacingLarge
             spacing: 8
             visible: root.showAccept || root.showCancel
 
@@ -145,19 +146,23 @@ Popup {
                 id: cancelButton
                 objectName: "dialogCancelButton"
                 visible: root.showCancel
-                implicitWidth: cancelLabel.implicitWidth + 36
-                implicitHeight: 38
+                implicitWidth: Math.max(72, cancelLabel.implicitWidth + 32)
+                implicitHeight: 32
                 Accessible.name: root.cancelText
                 onClicked: root.reject()
                 background: Rectangle {
-                    radius: 19
-                    color: cancelButton.hovered ? Theme.hoverRow : "transparent"
+                    radius: Theme.radiusSmall
+                    color: cancelButton.down ? Theme.pressedRow
+                        : cancelButton.hovered ? Theme.selectedRow : Theme.surfaceMuted
+                    // Dark surfaceMuted is the dialog's own fill.
+                    border.width: cancelButton.visualFocus ? 2 : 1
+                    border.color: cancelButton.visualFocus ? Theme.primary : Theme.border
                 }
                 contentItem: Label {
                     id: cancelLabel
                     text: root.cancelText
                     color: Theme.text
-                    font.pixelSize: 14
+                    font.pixelSize: Theme.fontControl
                     font.weight: Font.Medium
                     horizontalAlignment: Text.AlignHCenter
                     verticalAlignment: Text.AlignVCenter
@@ -169,24 +174,34 @@ Popup {
                 objectName: root.acceptName
                 visible: root.showAccept
                 enabled: root.acceptEnabled
-                implicitWidth: acceptLabel.implicitWidth + 40
-                implicitHeight: 38
+                implicitWidth: Math.max(72, acceptLabel.implicitWidth + 32)
+                implicitHeight: 32
                 Accessible.name: root.acceptText
                 onClicked: root.accept()
                 background: Rectangle {
-                    radius: 19
-                    color: !acceptButton.enabled
-                        ? Theme.surfaceMuted
-                        : root.destructive
-                            ? (acceptButton.hovered ? Qt.darker(Theme.danger, 1.1) : Theme.danger)
-                            : (acceptButton.hovered ? Qt.darker(Theme.primary, 1.1) : Theme.primary)
+                    readonly property color fill: root.destructive ? Theme.danger : Theme.primary
+                    radius: Theme.radiusSmall
+                    color: !acceptButton.enabled ? Theme.surfaceMuted
+                        : acceptButton.down ? Qt.darker(fill, 1.2)
+                        : acceptButton.hovered ? Qt.darker(fill, 1.1) : fill
+                    // Outside the button: a ring of the fill's colour would not show on it.
+                    Rectangle {
+                        anchors.fill: parent
+                        anchors.margins: -3
+                        radius: parent.radius + 3
+                        color: "transparent"
+                        border.width: 2
+                        border.color: Theme.primary
+                        visible: acceptButton.visualFocus
+                    }
                 }
                 contentItem: Label {
                     id: acceptLabel
                     text: root.acceptText
-                    color: acceptButton.enabled ? Theme.primaryText : Theme.textMuted
-                    font.pixelSize: 14
-                    font.weight: Font.Medium
+                    color: !acceptButton.enabled ? Theme.textMuted
+                        : root.destructive ? Theme.dangerText : Theme.primaryText
+                    font.pixelSize: Theme.fontControl
+                    font.weight: Font.DemiBold
                     horizontalAlignment: Text.AlignHCenter
                     verticalAlignment: Text.AlignVCenter
                 }

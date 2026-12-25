@@ -83,7 +83,9 @@ Use the supplied light/dark artwork without recoloring it.
 | status | circle-dashed |
 | sticker | sticker |
 | stop | square |
+| eraser | eraser |
 | sun | sun |
+| timer | timer |
 | user | user-round |
 | user-add | user-round-plus |
 | video | video |

@@ -43,42 +43,38 @@ QtObject {
     readonly property bool dark: mode === "dark" || (mode === "system" && Application.styleHints.colorScheme === Qt.Dark)
 
     readonly property color brand: "#25D366"
-    // The light tokens follow the current WhatsApp Web surfaces rather than
-    // the older blue-grey/teal palette. Dark mode retains the familiar
-    // high-contrast linked-device palette until it is measured independently.
-    readonly property color primary: dark ? "#00A884" : "#1DAA61"
-    readonly property color primaryText: "#FFFFFF"
-    readonly property color primaryContainer: dark ? "#005C4B" : "#D9FDD3"
+    // Neutral system greys around one green. The primary is dark enough in the
+    // light theme for white text on it, and bright enough in the dark theme to
+    // be read as text itself, so its label colour flips with the theme.
+    readonly property color primary: dark ? "#30D158" : "#0E7A42"
+    readonly property color primaryText: dark ? "#06210F" : "#FFFFFF"
+    readonly property color primaryContainer: dark ? "#17402A" : "#D8F0E1"
     // QML reserves onXxx names for signal handlers.
-    readonly property color primaryContainerText: dark ? "#E9EDEF" : "#0A0A0A"
-    readonly property color navigation: dark ? "#111B21" : "#F7F5F3"
-    readonly property color navigationSelected: dark ? "#2A3942" : "#E4E2DF"
-    readonly property color navigationHover: dark ? "#26343C" : "#ECEAE7"
-    readonly property color navigationPressed: dark ? "#31414A" : "#DCDAD7"
-    readonly property color surface: dark ? "#111B21" : "#FFFFFF"
-    readonly property color surfaceRaised: dark ? "#202C33" : "#FFFFFF"
-    readonly property color surfaceMuted: dark ? "#2A3942" : "#F6F5F4"
-    readonly property color chatBackground: dark ? "#0B141A" : "#F5F1EB"
-    readonly property color emptyBackground: dark ? "#0B141A" : "#F7F5F3"
-    readonly property color composer: dark ? "#202C33" : "#FFFFFF"
-    readonly property color input: dark ? "#2A3942" : "#FFFFFF"
-    readonly property color text: dark ? "#E9EDEF" : "#0A0A0A"
-    readonly property color textMuted: dark ? "#8696A0" : "#54545A"
+    readonly property color primaryContainerText: dark ? "#D6F5E3" : "#0A3D22"
+    readonly property color navigation: dark ? "#242426" : "#F2F2F7"
+    readonly property color navigationSelected: dark ? "#3A3A3C" : "#DCDCE1"
+    readonly property color navigationHover: dark ? "#2F2F32" : "#E8E8ED"
+    readonly property color navigationPressed: dark ? "#48484A" : "#D1D1D6"
+    readonly property color surface: dark ? "#1C1C1E" : "#FFFFFF"
+    readonly property color surfaceRaised: dark ? "#2C2C2E" : "#FFFFFF"
+    readonly property color surfaceMuted: dark ? "#2C2C2E" : "#E9E9EB"
+    readonly property color chatBackground: dark ? "#1C1C1E" : "#FFFFFF"
+    readonly property color emptyBackground: dark ? "#1C1C1E" : "#FFFFFF"
+    readonly property color composer: dark ? "#1C1C1E" : "#FFFFFF"
+    readonly property color input: dark ? "#2C2C2E" : "#FFFFFF"
+    readonly property color text: dark ? "#F2F2F7" : "#0A0A0A"
+    readonly property color textMuted: dark ? "#A1A1A8" : "#5F5F64"
     // The small marks along a chat row - pinned, muted, and the rest. WhatsApp
     // Web draws these a shade lighter than its secondary text.
-    readonly property color iconMuted: dark ? "#8696A0" : "#666666"
-    // The date pill between one day of a conversation and the next. WhatsApp
-    // Web floats it over the wallpaper: white in the light theme, and the same
-    // panel colour it uses for received bubbles in the dark one.
-    readonly property color daySeparator: dark ? "#202C33" : "#FFFFFF"
-    readonly property color unreadSeparator: dark ? "#202C33" : "#FFFFFF"
-    readonly property color unreadSeparatorBand: dark ? "#33202C33" : "#08000000"
-    readonly property color border: dark ? "#2A3942" : "#DDDAD6"
-    readonly property color icon: dark ? "#AEBAC1" : "#54545A"
-    readonly property color avatar: dark ? "#374248" : "#E7E5E2"
-    readonly property color avatarText: dark ? "#DDE5EA" : "#54545A"
-    readonly property color danger: dark ? "#F15C6D" : "#EA0038"
-    readonly property color dangerText: "#FFFFFF"
+    readonly property color iconMuted: dark ? "#A1A1A8" : "#5F5F64"
+    readonly property color unreadSeparator: dark ? "#2C2C2E" : "#E9E9EB"
+    readonly property color unreadSeparatorBand: "transparent"
+    readonly property color border: dark ? "#3A3A3C" : "#D1D1D6"
+    readonly property color icon: dark ? "#C7C7CC" : "#48484A"
+    readonly property color avatar: dark ? "#48484A" : "#D1D1D6"
+    readonly property color avatarText: dark ? "#F2F2F7" : "#3A3A3C"
+    readonly property color danger: dark ? "#FF8A84" : "#C50014"
+    readonly property color dangerText: dark ? "#2B0503" : "#FFFFFF"
     readonly property color attachmentDocument: dark ? "#A78BFA" : "#7C4DFF"
     readonly property color documentPdf: "#D9003A"
     readonly property color attachmentMedia: dark ? "#60A5FA" : "#1677FF"
@@ -106,43 +102,64 @@ QtObject {
         const colors = dark ? senderColorsDark : senderColorsLight
         return colors[hash % colors.length]
     }
-    readonly property color incomingBubble: dark ? "#202C33" : "#FFFFFF"
-    readonly property color outgoingBubble: dark ? "#005C4B" : "#D9FDD3"
-    readonly property color bubbleBorder: dark ? "#00000000" : "#14000000"
-    readonly property color replyBackground: dark ? "#111B21" : "#F0EFED"
+    readonly property color incomingBubble: dark ? "#2C2C2E" : "#E9E9EB"
+    // The reader's own bubble is one saturated green in both themes, so what is
+    // drawn on it needs its own colours: Theme.text and Theme.textMuted follow
+    // the window, not the bubble. White reads at 5.4:1 here, the muted tone at
+    // 4.6:1, and the read mark at 3.8:1, which is enough for a graphic.
+    readonly property color outgoingBubble: "#0E7A42"
+    readonly property color outgoingText: "#FFFFFF"
+    readonly property color outgoingTextMuted: "#D6F5E3"
+    readonly property color outgoingLink: "#FFFFFF"
+    readonly property color outgoingInset: "#0B6235"
+    readonly property color outgoingReadReceipt: "#8FE3FF"
+    readonly property color replyBackground: dark ? "#363638" : "#DCDCE1"
     // WhatsApp Web's `--icon-ack`, measured from the live client. It carries the
     // same value in both themes, which is why this one is not a light/dark pair.
     readonly property color readReceipt: "#007BFC"
     // The handle on a voice note: green until the recording has been listened
-    // to, then blue. Both are read off the web client rather than chosen - its
-    // green is brighter than the interface green, and its blue is lighter than
-    // the blue on a read message, which is a different fact about a different
-    // thing.
-    readonly property color voiceUnplayed: "#09D261"
-    readonly property color voicePlayed: "#4FC3F7"
+    // to, then blue. Each is at least 3:1 on the grey bubble, and the blue also
+    // on a selected or pressed row, where readReceipt is not.
+    readonly property color voiceUnplayed: primary
+    readonly property color voicePlayed: dark ? "#4FC3F7" : "#0A6FC2"
     // A link inside a bubble is drawn a shade deeper than the accent green so it
     // stays legible on the outgoing bubble's pale fill.
-    readonly property color link: dark ? "#53BDEB" : "#1B8755"
+    readonly property color link: dark ? "#30D158" : "#0B6E3B"
     // Chat-filter pills. The live client draws one hairline for every state and
     // marks the selected filter with the fill and a darker green label.
     readonly property color filterChipBorder: dark ? "#3B4A54" : "#33000000"
-    readonly property color filterChipSelectedText: dark ? "#E9EDEF" : "#15603E"
-    readonly property color selectedRow: dark ? "#2A3942" : "#F6F5F4"
-    readonly property color hoverRow: dark ? "#26343C" : "#F7F5F3"
-    readonly property color pressedRow: dark ? "#31414A" : "#EEECE9"
-    readonly property color scrollbarHandle: dark ? "#667781" : "#8D8B88"
-    readonly property color scrollbarHandleHover: dark ? "#AEBAC1" : "#666461"
-    // WhatsApp Web keeps the light-theme doodles faint so the canvas reads as
-    // an airy background rather than a second foreground texture.
-    readonly property real patternOpacity: dark ? 0.10 : 0.12
-    readonly property string emojiFontFamily: "Noto Color Emoji"
+    readonly property color filterChipSelectedText: dark ? "#D6F5E3" : "#0A3D22"
+    readonly property color selectedRow: dark ? "#3A3A3C" : "#DCDCE1"
+    readonly property color hoverRow: dark ? "#2F2F32" : "#E8E8ED"
+    readonly property color pressedRow: dark ? "#48484A" : "#D1D1D6"
+    readonly property color scrollbarHandle: dark ? "#6C6C70" : "#8E8E93"
+    readonly property color scrollbarHandleHover: dark ? "#A1A1A8" : "#6C6C70"
+    // macOS has no Noto Color Emoji, and asking for a family that is missing
+    // makes Qt walk every installed font before it falls back.
+    readonly property string emojiFontFamily: Qt.platform.os === "osx" ? "Apple Color Emoji" : "Noto Color Emoji"
 
+    // Controls, then cards and rows, then bubbles and dialogs.
     readonly property int radiusSmall: 6
     readonly property int radiusMedium: 10
-    readonly property int radiusLarge: 8
+    readonly property int radiusLarge: 18
+    // Everything sits on a 4 px grid.
     readonly property int spacingSmall: 4
     readonly property int spacing: 8
+    readonly property int spacingMedium: 12
     readonly property int spacingLarge: 16
+    readonly property int spacingXLarge: 24
+    // Fine print, secondary, controls, body, titles, page titles.
+    readonly property int fontMeta: 11
+    readonly property int fontSmall: 12
+    readonly property int fontControl: 13
+    readonly property int fontBody: 15
+    readonly property int fontTitle: 17
+    readonly property int fontLargeTitle: 22
+
+    // Qt already maps Ctrl to Command and Alt to Option on macOS, so only the
+    // words shown to the reader have to follow.
+    readonly property bool mac: Qt.platform.os === "osx"
+    readonly property string commandKey: mac ? "\u2318" : "Ctrl+"
 
     // Qt spells a local file as file:///path: three slashes, forward slashes
     // throughout, and the leading slash kept in front of a Windows drive
@@ -184,7 +201,7 @@ QtObject {
         const atom = "(?:[\\uD83C-\\uDBFF][\\uDC00-\\uDFFF]|[\\u2600-\\u27BF])(?:\\uFE0F|\\uFE0E)?(?:\\uD83C[\\uDFFB-\\uDFFF])?"
         const flags = "(?:\\uD83C[\\uDDE6-\\uDDFF]){2}"
         const cluster = new RegExp("(" + flags + "|" + atom + "(?:\\u200D" + atom + ")*)", "g")
-        return safe.replace(cluster, "<span style=\"font-family:'Noto Color Emoji'\">$1</span>")
+        return safe.replace(cluster, "<span style=\"font-family:'" + emojiFontFamily + "'\">$1</span>")
     }
 
     function richTextSegment(value) {
@@ -280,7 +297,7 @@ QtObject {
             const content = lines[i].startsWith("▎")
                 ? lines[i].slice(1).replace(/^\s/, "")
                 : lines[i].replace(/^\s*>\s?/, "")
-            rendered.push("<span style=\"color:" + primary + "\">▎</span>&nbsp;"
+            rendered.push("<span style=\"color:" + (linkColor || primary) + "\">▎</span>&nbsp;"
                 + (linkifiedLine(content, linkColor, underlined) || "&nbsp;"))
         }
         return rendered.join("<br>")
@@ -322,12 +339,12 @@ QtObject {
         return mentionParts(value, mentions).map(part => part.text).join("")
     }
 
-    function mentionRichText(value, mentions, focusedMention) {
+    function mentionRichText(value, mentions, focusedMention, linkColor, underlined) {
         let index = 0
         return mentionParts(value, mentions).map(part => {
-            if (!part.mention) return messageRichText(part.text)
+            if (!part.mention) return messageRichText(part.text, linkColor, underlined)
             const decoration = index++ === focusedMention ? "underline" : "none"
-            return "<a href=\"whatsappgo-mention:" + part.jid + "\" style=\"color:" + primary
+            return "<a href=\"whatsappgo-mention:" + part.jid + "\" style=\"color:" + (linkColor || primary)
                 + ";font-weight:600;text-decoration:" + decoration + "\">" + richTextSegment(part.text) + "</a>"
         }).join("")
     }

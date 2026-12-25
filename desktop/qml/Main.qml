@@ -14,6 +14,13 @@ ApplicationWindow {
     minimumHeight: 540
     visible: true
     title: qsTr("WhatsAppGo")
+    // macOS draws its window buttons over the page instead of in a strip of
+    // their own. The flags came with Qt 6.9; an older one keeps its title bar.
+    readonly property bool ownTitleBar: Theme.mac && Qt.NoTitleBarBackgroundHint !== undefined
+    readonly property bool windowButtonsShown: ownTitleBar && visibility !== Window.FullScreen
+    // What reaches the top left corner keeps clear of this much.
+    readonly property int windowButtonsWidth: windowButtonsShown ? 84 : 0
+    flags: ownTitleBar ? Qt.Window | Qt.ExpandedClientAreaHint | Qt.NoTitleBarBackgroundHint : Qt.Window
     color: Theme.surface
     palette.window: Theme.surface
     palette.windowText: Theme.text
@@ -38,6 +45,11 @@ ApplicationWindow {
     property string transientNotice: ""
     readonly property string bugReportUrl: "https://github.com/shukiv/whatsappgo/issues"
     property var openBugReportUrl: function(url) { return backend.openExternally(url) }
+    // One width for the left column, whichever section fills it.
+    // Dragging its edge sets it; the conversation always keeps 336 px.
+    readonly property real sidebarWidth: appearanceSettings.sidebarWidth > 0
+        ? Math.max(300, Math.min(appearanceSettings.sidebarWidth, width - navigationRail.width - 336))
+        : Math.max(360, Math.min(560, width * 0.40))
     function reportBug() {
         if (!openBugReportUrl(bugReportUrl)) {
             window.transientError = qsTr("Could not open your browser. Visit %1").arg(bugReportUrl)
@@ -465,6 +477,8 @@ ApplicationWindow {
         id: appearanceSettings
         category: "appearance"
         property string themeMode: "system"
+        // 0 follows the window's width.
+        property real sidebarWidth: 0
     }
     Settings {
         id: updateSettings
@@ -475,6 +489,10 @@ ApplicationWindow {
         property string offeredVersion: ""
     }
     Component.onCompleted: {
+        // The page draws under the buttons itself. Assigned rather than
+        // declared: the property does not exist before Qt 6.9.
+        if (topPadding !== undefined)
+            topPadding = 0
         Theme.preferredMode = appearanceSettings.themeMode
         if (backend.daemonConnected) {
             backend.refreshStatuses()
@@ -750,6 +768,13 @@ ApplicationWindow {
         // A post in a channel is text alone, for now.
         if (mediaPreview.sending || window.selectedIsChannel || window.groupAdminsOnly)
             return
+        // Files first: a file manager may put the icon of the file beside it.
+        const files = backend.clipboardFiles()
+        if (files.length > 0) {
+            dropSendDialog.files = files
+            dropSendDialog.open()
+            return
+        }
         const imageUrl = backend.prepareClipboardImage()
         if (!imageUrl)
             return
@@ -1141,6 +1166,31 @@ ApplicationWindow {
     readonly property bool accountStateKnown: backend.daemonConnected
         && String(backend.status.state || "") !== ""
 
+    // Stands in for the title bar. It lies under everything else, so it only
+    // hears a press that no button, tab or field has taken.
+    Item {
+        objectName: "windowDragArea"
+        anchors.top: parent.top
+        anchors.left: parent.left
+        anchors.right: parent.right
+        height: accountTabs.height + 64
+        enabled: window.ownTitleBar
+        DragHandler {
+            target: null
+            // Never out of the hands of a button or a field.
+            grabPermissions: PointerHandler.TakeOverForbidden
+            onActiveChanged: if (active) window.startSystemMove()
+        }
+        TapHandler {
+            onDoubleTapped: {
+                if (window.visibility === Window.Maximized)
+                    window.showNormal()
+                else if (window.visibility === Window.Windowed)
+                    window.showMaximized()
+            }
+        }
+    }
+
     AccountTabBar {
         id: accountTabs
         objectName: "accountTabs"
@@ -1149,6 +1199,7 @@ ApplicationWindow {
         anchors.right: parent.right
         visible: backend.profiles.length > 1
         height: visible ? implicitHeight : 0
+        leadingInset: window.windowButtonsWidth
         profiles: backend.profiles
         currentProfile: backend.profile
         displayNames: backend.profileDisplayNames
@@ -1163,7 +1214,7 @@ ApplicationWindow {
 
     PairingPage {
         anchors.fill: parent
-        anchors.topMargin: accountTabs.height
+        anchors.topMargin: accountTabs.visible ? accountTabs.height : window.windowButtonsShown ? 32 : 0
         visible: window.accountStateKnown && !backend.loggedIn && !window.unifiedView
         previousProfile: window.previousProfile
         onSwitchRequested: profile => window.switchProfile(profile)
@@ -1201,6 +1252,7 @@ ApplicationWindow {
     }
 
     RowLayout {
+        id: sectionsRow
         anchors.fill: parent
         anchors.topMargin: accountTabs.height
         spacing: 0
@@ -1215,9 +1267,20 @@ ApplicationWindow {
             Layout.fillHeight: true
             color: Theme.navigation
 
+            // The window buttons sit above the first action, unless the
+            // account tabs already make room for them.
+            Item {
+                id: railHead
+                anchors.top: parent.top
+                height: window.windowButtonsShown && !accountTabs.visible ? 30 : 0
+            }
+
             ColumnLayout {
                 objectName: "navigationRailColumn"
-                anchors.fill: parent
+                anchors.top: railHead.bottom
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
                 anchors.topMargin: 10
                 anchors.bottomMargin: 10
                 spacing: 4
@@ -1233,10 +1296,12 @@ ApplicationWindow {
                     onClicked: window.showSection("chats")
                     background: Rectangle {
                         objectName: "navigationChatsBackground"
-                        radius: 12
+                        radius: Theme.radiusMedium
                         color: parent.down ? Theme.navigationPressed
                             : window.activeSection === "chats" ? Theme.navigationSelected
-                            : parent.hovered || parent.activeFocus ? Theme.navigationHover : "transparent"
+                            : parent.hovered ? Theme.navigationHover : "transparent"
+                        border.width: parent.visualFocus ? 2 : 0
+                        border.color: Theme.primary
                     }
                     Rectangle {
                         visible: window.totalUnreadCount > 0
@@ -1253,7 +1318,7 @@ ApplicationWindow {
                             anchors.centerIn: parent
                             text: window.totalUnreadCount > 99 ? "99+" : window.totalUnreadCount
                             color: Theme.primaryText
-                            font.pixelSize: 10
+                            font.pixelSize: Theme.fontMeta
                             font.weight: Font.DemiBold
                         }
                     }
@@ -1269,12 +1334,7 @@ ApplicationWindow {
                     iconTint: window.activeSection === "calls" ? Theme.text : Theme.icon
                     Accessible.name: qsTr("Calls")
                     onClicked: window.showSection("calls")
-                    background: Rectangle {
-                        radius: 12
-                        color: parent.down ? Theme.navigationPressed
-                            : window.activeSection === "calls" ? Theme.navigationSelected
-                            : parent.hovered || parent.activeFocus ? Theme.navigationHover : "transparent"
-                    }
+                    highlighted: window.activeSection === "calls"
                     ToolTip.visible: hovered
                     ToolTip.text: Accessible.name
                 }
@@ -1287,12 +1347,7 @@ ApplicationWindow {
                     iconTint: window.activeSection === "status" ? Theme.text : Theme.icon
                     Accessible.name: qsTr("Status")
                     onClicked: window.showSection("status")
-                    background: Rectangle {
-                        radius: 12
-                        color: parent.down ? Theme.navigationPressed
-                            : window.activeSection === "status" ? Theme.navigationSelected
-                            : parent.hovered || parent.activeFocus ? Theme.navigationHover : "transparent"
-                    }
+                    highlighted: window.activeSection === "status"
                     ToolTip.visible: hovered
                     ToolTip.text: Accessible.name
                 }
@@ -1305,12 +1360,7 @@ ApplicationWindow {
                     iconTint: window.activeSection === "channels" ? Theme.text : Theme.icon
                     Accessible.name: qsTr("Channels")
                     onClicked: window.showSection("channels")
-                    background: Rectangle {
-                        radius: 12
-                        color: parent.down ? Theme.navigationPressed
-                            : window.activeSection === "channels" ? Theme.navigationSelected
-                            : parent.hovered || parent.activeFocus ? Theme.navigationHover : "transparent"
-                    }
+                    highlighted: window.activeSection === "channels"
                     ToolTip.visible: hovered
                     ToolTip.text: Accessible.name
                 }
@@ -1323,12 +1373,7 @@ ApplicationWindow {
                     iconTint: window.activeSection === "communities" ? Theme.text : Theme.icon
                     Accessible.name: qsTr("Communities")
                     onClicked: window.showSection("communities")
-                    background: Rectangle {
-                        radius: 12
-                        color: parent.down ? Theme.navigationPressed
-                            : window.activeSection === "communities" ? Theme.navigationSelected
-                            : parent.hovered || parent.activeFocus ? Theme.navigationHover : "transparent"
-                    }
+                    highlighted: window.activeSection === "communities"
                     ToolTip.visible: hovered
                     ToolTip.text: Accessible.name
                 }
@@ -1341,16 +1386,11 @@ ApplicationWindow {
                     Layout.preferredWidth: 40
                     Layout.preferredHeight: 40
                     iconSource: Qt.resolvedUrl("icons/reconnect.svg")
-                    iconTint: window.updateOffered || window.updateDownloaded ? Theme.brand : Theme.icon
+                    iconTint: window.updateOffered || window.updateDownloaded ? Theme.primary : Theme.icon
                     iconSpinning: backend.checkingForUpdates || window.updateDownloading
                     enabled: !window.updateDownloading && !backend.checkingForUpdates
                     Accessible.name: window.updateVersionText + ". " + window.updateActionText
                     onClicked: window.applyUpdateAction()
-                    background: Rectangle {
-                        radius: 12
-                        color: parent.down ? Theme.navigationPressed
-                            : parent.hovered || parent.activeFocus ? Theme.navigationHover : "transparent"
-                    }
                     // A release waiting to be installed is worth noticing from
                     // the rail, the way an unread conversation is.
                     Rectangle {
@@ -1363,7 +1403,7 @@ ApplicationWindow {
                         width: 9
                         height: 9
                         radius: 4.5
-                        color: Theme.brand
+                        color: Theme.primary
                         border.color: Theme.navigation
                         border.width: 2
                     }
@@ -1382,13 +1422,6 @@ ApplicationWindow {
                     iconSource: Qt.resolvedUrl(Theme.dark ? "icons/sun.svg" : "icons/moon.svg")
                     Accessible.name: Theme.dark ? qsTr("Switch to light mode") : qsTr("Switch to dark mode")
                     onClicked: Theme.preferredMode = Theme.dark ? "light" : "dark"
-                    background: Rectangle {
-                        radius: 12
-                        color: parent.down ? Theme.navigationPressed
-                            : parent.hovered || parent.activeFocus ? Theme.navigationHover : "transparent"
-                        border.width: parent.visualFocus ? 1 : 0
-                        border.color: Theme.primary
-                    }
                     ToolTip.visible: hovered
                     ToolTip.text: Accessible.name
                 }
@@ -1402,12 +1435,7 @@ ApplicationWindow {
                     iconTint: window.activeSection === "media" ? Theme.text : Theme.icon
                     Accessible.name: qsTr("Media from all chats")
                     onClicked: window.showSection("media")
-                    background: Rectangle {
-                        radius: 12
-                        color: parent.down ? Theme.navigationPressed
-                            : window.activeSection === "media" ? Theme.navigationSelected
-                            : parent.hovered || parent.activeFocus ? Theme.navigationHover : "transparent"
-                    }
+                    highlighted: window.activeSection === "media"
                     ToolTip.visible: hovered
                     ToolTip.text: Accessible.name
                 }
@@ -1421,12 +1449,7 @@ ApplicationWindow {
                     iconTint: window.activeSection === "profile" ? Theme.text : Theme.icon
                     Accessible.name: qsTr("Profile")
                     onClicked: window.showSection("profile")
-                    background: Rectangle {
-                        radius: 12
-                        color: parent.down ? Theme.navigationPressed
-                            : window.activeSection === "profile" ? Theme.navigationSelected
-                            : parent.hovered || parent.activeFocus ? Theme.navigationHover : "transparent"
-                    }
+                    highlighted: window.activeSection === "profile"
                     Rectangle {
                         objectName: "navigationConnectionDot"
                         anchors.right: parent.right
@@ -1434,7 +1457,7 @@ ApplicationWindow {
                         width: 11
                         height: 11
                         radius: 5.5
-                        color: backend.status.state === "connected" ? Theme.brand : Theme.textMuted
+                        color: backend.status.state === "connected" ? Theme.primary : Theme.textMuted
                         border.color: Theme.navigation
                         border.width: 2
                     }
@@ -1449,15 +1472,16 @@ ApplicationWindow {
                 anchors.bottom: parent.bottom
                 width: 1
                 color: Theme.border
+                // The sidebar continues the rail; the other pages do not.
+                visible: window.activeSection !== "chats"
             }
         }
 
         Rectangle {
             id: sidebar
-            Layout.preferredWidth: Math.max(360, Math.min(560, window.width * 0.40))
+            Layout.preferredWidth: window.sidebarWidth
             Layout.fillHeight: true
-            color: Theme.surface
-            border.color: Theme.border
+            color: Theme.navigation
             visible: window.activeSection === "chats"
 
             ColumnLayout {
@@ -1469,7 +1493,7 @@ ApplicationWindow {
                     Layout.fillWidth: true
                     Layout.preferredHeight: visible ? 64 : 0
                     visible: window.chatSelectionActive
-                    color: Theme.surface
+                    color: "transparent"
 
                     RowLayout {
                         anchors.fill: parent
@@ -1485,7 +1509,6 @@ ApplicationWindow {
                             iconSize: 20
                             Accessible.name: qsTr("Cancel selection")
                             onClicked: window.endChatSelection()
-                            background: Rectangle { radius: 20; color: parent.hovered ? Theme.hoverRow : "transparent" }
                             ToolTip.visible: hovered
                             ToolTip.text: Accessible.name
                         }
@@ -1494,8 +1517,8 @@ ApplicationWindow {
                             Layout.fillWidth: true
                             text: qsTr("%1 selected").arg(window.selectedChatJids.length)
                             color: Theme.text
-                            font.pixelSize: 16
-                            font.weight: Font.Medium
+                            font.pixelSize: Theme.fontTitle
+                            font.weight: Font.DemiBold
                         }
                         ThemedToolButton {
                             objectName: "chatSelectionReadButton"
@@ -1506,7 +1529,6 @@ ApplicationWindow {
                             iconSize: 20
                             Accessible.name: qsTr("Mark selected chats as read")
                             onClicked: window.readSelectedChats()
-                            background: Rectangle { radius: 20; color: parent.hovered ? Theme.hoverRow : "transparent" }
                             ToolTip.visible: hovered
                             ToolTip.text: Accessible.name
                         }
@@ -1519,7 +1541,6 @@ ApplicationWindow {
                             iconSize: 20
                             Accessible.name: window.showArchived ? qsTr("Restore selected chats") : qsTr("Archive selected chats")
                             onClicked: window.archiveSelectedChats()
-                            background: Rectangle { radius: 20; color: parent.hovered ? Theme.hoverRow : "transparent" }
                             ToolTip.visible: hovered
                             ToolTip.text: Accessible.name
                         }
@@ -1530,49 +1551,22 @@ ApplicationWindow {
                     Layout.fillWidth: true
                     Layout.preferredHeight: visible ? 64 : 0
                     visible: !window.chatSelectionActive
-                    color: Theme.surface
+                    color: "transparent"
 
                     RowLayout {
                         anchors.fill: parent
-                        anchors.leftMargin: 20
-                        anchors.rightMargin: 12
+                        anchors.leftMargin: Theme.spacingLarge
+                        anchors.rightMargin: Theme.spacingMedium
                         spacing: 4
 
                         Label {
                             Layout.fillWidth: true
                             Layout.minimumWidth: 0
                             elide: Text.ElideRight
-                            text: qsTr("WhatsAppGo")
-                            color: Theme.primary
-                            font.pixelSize: 18
+                            text: qsTr("Chats")
+                            color: Theme.text
+                            font.pixelSize: Theme.fontLargeTitle
                             font.weight: Font.Bold
-                        }
-
-                        ThemedToolButton {
-                            objectName: "appSettingsButton"
-                            Layout.preferredWidth: 40
-                            Layout.preferredHeight: 40
-                            iconSource: Qt.resolvedUrl("icons/settings.svg")
-                            iconSize: 20
-                            Accessible.name: qsTr("WhatsAppGo settings")
-                            onClicked: appSettings.open()
-                            background: Rectangle { radius: 20; color: parent.hovered ? Theme.hoverRow : "transparent" }
-                            ToolTip.visible: hovered
-                            ToolTip.text: Accessible.name
-                        }
-
-                        ThemedToolButton {
-                            id: bugReportButton
-                            objectName: "bugReportButton"
-                            Layout.preferredWidth: 40
-                            Layout.preferredHeight: 40
-                            iconSource: Qt.resolvedUrl("icons/bug.svg")
-                            iconSize: 20
-                            Accessible.name: qsTr("Report a problem")
-                            onClicked: window.reportBug()
-                            background: Rectangle { radius: 20; color: parent.hovered ? Theme.hoverRow : "transparent" }
-                            ToolTip.visible: hovered
-                            ToolTip.text: Accessible.name
                         }
 
                         AccountSwitcherButton {
@@ -1608,7 +1602,6 @@ ApplicationWindow {
                             Accessible.name: qsTr("Main menu")
                             Accessible.description: sidebarMenu.opened ? qsTr("Menu open") : qsTr("Menu closed")
                             onClicked: sidebarMenu.toggleUnder(sidebarMenuButton)
-                            background: Rectangle { radius: 20; color: parent.hovered ? Theme.hoverRow : "transparent" }
                             // A tooltip that stays up once the menu is open
                             // covers the menu it belongs to.
                             ToolTip.visible: hovered && !sidebarMenu.visible
@@ -1618,6 +1611,7 @@ ApplicationWindow {
                                 id: sidebarMenu
                                 objectName: "sidebarMenu"
                                 parent: Overlay.overlay
+                                width: 280
                                 anchorItem: sidebarMenuButton
 
                                 WhatsAppMenuItem {
@@ -1683,6 +1677,18 @@ ApplicationWindow {
                                     iconSource: Theme.dark ? Qt.resolvedUrl("icons/moon.svg") : Qt.resolvedUrl("icons/sun.svg")
                                     onClicked: { sidebarMenu.close(); appearanceMenu.open() }
                                 }
+                                WhatsAppMenuItem {
+                                    objectName: "appSettingsButton"
+                                    text: qsTr("WhatsAppGo settings")
+                                    iconSource: Qt.resolvedUrl("icons/settings.svg")
+                                    onClicked: { sidebarMenu.close(); appSettings.open() }
+                                }
+                                WhatsAppMenuItem {
+                                    objectName: "bugReportButton"
+                                    text: qsTr("Report a problem")
+                                    iconSource: Qt.resolvedUrl("icons/bug.svg")
+                                    onClicked: { sidebarMenu.close(); window.reportBug() }
+                                }
                                 Rectangle {
                                     width: parent.width
                                     height: 1
@@ -1734,14 +1740,10 @@ ApplicationWindow {
                             Layout.preferredWidth: 40
                             Layout.preferredHeight: 40
                             iconSource: Qt.resolvedUrl("icons/new-chat.svg")
-                            iconTint: Theme.primaryText
+                            iconTint: Theme.primary
                             iconSize: 20
                             Accessible.name: qsTr("Start a new chat")
                             onClicked: window.openNewChat()
-                            background: Rectangle {
-                                radius: 20
-                                color: parent.down ? Qt.darker(Theme.primary, 1.12) : Theme.primary
-                            }
                             ToolTip.visible: hovered && !newChatAccountMenu.visible
                             ToolTip.text: Accessible.name
 
@@ -1779,28 +1781,29 @@ ApplicationWindow {
 
                 Rectangle {
                     Layout.fillWidth: true
-                    Layout.preferredHeight: 64
-                    color: Theme.surface
+                    Layout.preferredHeight: 44
+                    color: "transparent"
 
                     Rectangle {
-                        anchors.fill: parent
-                        anchors.leftMargin: 22
-                        anchors.rightMargin: 22
-                        anchors.topMargin: 12
-                        anchors.bottomMargin: 12
-                        radius: height / 2
-                        color: Theme.surfaceMuted
-                        // WhatsApp Web rings the pill in green while it has the
-                        // caret, which is the only cue that typing searches.
-                        border.width: searchField.activeFocus ? 2 : 0
-                        border.color: Theme.primary
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.top: parent.top
+                        anchors.leftMargin: Theme.spacing
+                        anchors.rightMargin: Theme.spacing
+                        height: 36
+                        radius: Theme.radiusMedium
+                        color: Theme.input
+                        // The green ring marks where the caret is, which is the
+                        // only cue that typing searches.
+                        border.width: searchField.activeFocus ? 2 : 1
+                        border.color: searchField.activeFocus ? Theme.primary : Theme.border
 
                         TintedIcon {
                             anchors.left: parent.left
-                            anchors.leftMargin: 13
+                            anchors.leftMargin: 10
                             anchors.verticalCenter: parent.verticalCenter
-                            width: 18
-                            height: 18
+                            width: 16
+                            height: 16
                             source: Qt.resolvedUrl("icons/search.svg")
                             tint: Theme.icon
                         }
@@ -1808,11 +1811,11 @@ ApplicationWindow {
                             id: searchField
                             objectName: "chatSearchField"
                             anchors.fill: parent
-                            leftPadding: 42
-                            rightPadding: 40
+                            leftPadding: 34
+                            rightPadding: 36
                             placeholderText: qsTr("Search or start a new chat")
                             color: Theme.text
-                            font.pixelSize: 14
+                            font.pixelSize: Theme.fontControl
                             Accessible.name: qsTr("Search chats")
                             // Programmatic clears do not raise onTextEdited, so
                             // the query follows the text itself.
@@ -1823,17 +1826,16 @@ ApplicationWindow {
                         ThemedToolButton {
                             objectName: "chatSearchClear"
                             anchors.right: parent.right
-                            anchors.rightMargin: 6
+                            anchors.rightMargin: 2
                             anchors.verticalCenter: parent.verticalCenter
                             visible: searchField.text.length > 0
-                            width: 28
-                            height: 28
+                            width: 32
+                            height: 32
                             iconSource: Qt.resolvedUrl("icons/close.svg")
                             iconTint: Theme.icon
                             iconSize: 16
                             Accessible.name: qsTr("Clear search")
                             onClicked: window.clearChatSearch()
-                            background: Item {}
                         }
                     }
                 }
@@ -1860,22 +1862,26 @@ ApplicationWindow {
                     visible: !window.searching && !backend.unifiedInbox
                         && (backend.archivedCount > 0 || window.showArchived)
                     height: visible ? 49 : 0
-                    leftPadding: 7
-                    rightPadding: 15
+                    leftPadding: 16
+                    rightPadding: 16
                     Accessible.name: window.showArchived ? qsTr("Back to chats") : qsTr("Archived chats")
                     onClicked: window.showArchived = !window.showArchived
+                    leftInset: 8
+                    rightInset: 8
                     background: Rectangle {
-                        color: archivedRow.hovered ? Theme.hoverRow : Theme.surface
+                        radius: Theme.radiusMedium
+                        color: archivedRow.down ? Theme.pressedRow : archivedRow.hovered ? Theme.hoverRow : "transparent"
+                        border.width: archivedRow.visualFocus ? 2 : 0
+                        border.color: Theme.primary
                     }
                     contentItem: RowLayout {
-                        spacing: 13
+                        spacing: Theme.spacing
                         // The glyph sits in the same column the chat avatars
                         // use, so the row's label starts on the chat titles
                         // rather than 20 px to their left.
                         Item {
                             Layout.preferredWidth: 56
                             Layout.preferredHeight: 40
-                            Layout.leftMargin: 11
                             TintedIcon {
                                 anchors.centerIn: parent
                                 width: 20
@@ -1914,7 +1920,7 @@ ApplicationWindow {
                         anchors.top: parent.top
                         anchors.bottom: parent.bottom
                         anchors.right: parent.right
-                        anchors.leftMargin: 7
+                        anchors.leftMargin: 8
                         anchors.rightMargin: 8
                         visible: !window.searching
                         model: backend.chatListModel
@@ -2086,6 +2092,15 @@ ApplicationWindow {
                     noticeTimer.restart()
                 }
             }
+
+            Rectangle {
+                anchors.right: parent.right
+                anchors.top: parent.top
+                anchors.bottom: parent.bottom
+                width: 1
+                z: 11
+                color: Theme.border
+            }
         }
 
         Rectangle {
@@ -2095,56 +2110,38 @@ ApplicationWindow {
             color: backend.selectedChat.jid ? Theme.chatBackground : Theme.emptyBackground
             visible: window.activeSection === "chats"
 
-            Image {
-                objectName: "chatBackgroundPattern"
-                anchors.fill: parent
-                source: Qt.resolvedUrl("assets/chat-background.png")
-                fillMode: Image.Tile
-                horizontalAlignment: Image.AlignLeft
-                verticalAlignment: Image.AlignTop
-                opacity: Theme.patternOpacity
-                visible: Boolean(backend.selectedChat.jid) && settingsPane.showWallpaper
-                smooth: false
-                cache: true
-                Accessible.ignored: true
-            }
-
-            Rectangle {
+            Item {
                 anchors.centerIn: parent
                 width: Math.min(460, parent.width - 80)
                 height: emptyStateColumn.implicitHeight + 64
-                radius: 24
-                color: Theme.surface
                 visible: !backend.selectedChat.jid
-                border.width: Theme.dark ? 1 : 0
-                border.color: Theme.border
 
                 Column {
                     id: emptyStateColumn
                     anchors.horizontalCenter: parent.horizontalCenter
                     anchors.verticalCenter: parent.verticalCenter
                     width: parent.width - 64
-                    spacing: 14
+                    spacing: Theme.spacingMedium
 
                     TintedIcon {
                         anchors.horizontalCenter: parent.horizontalCenter
-                        width: 76
-                        height: 76
+                        width: 56
+                        height: 56
                         source: Qt.resolvedUrl("icons/new-chat.svg")
-                        tint: Theme.primary
+                        tint: Theme.iconMuted
                     }
                     Label {
                         anchors.horizontalCenter: parent.horizontalCenter
                         text: qsTr("WhatsAppGo for %1").arg(Theme.platformName)
                         color: Theme.text
-                        font.pixelSize: 28
-                        font.weight: Font.Normal
+                        font.pixelSize: Theme.fontLargeTitle
+                        font.weight: Font.DemiBold
                     }
                     Label {
                         width: parent.width
                         text: qsTr("Send and receive messages without keeping your phone online. Your history is stored locally on this computer.")
                         color: Theme.textMuted
-                        font.pixelSize: 14
+                        font.pixelSize: Theme.fontControl
                         wrapMode: Text.Wrap
                         horizontalAlignment: Text.AlignHCenter
                         lineHeight: 1.35
@@ -2166,6 +2163,9 @@ ApplicationWindow {
 
             ColumnLayout {
                 anchors.fill: parent
+                // Beside the results rather than under them, where both fit.
+                anchors.rightMargin: chatSearchPanel.visible && chatSearchPanel.width < parent.width
+                    ? chatSearchPanel.width : 0
                 visible: Boolean(backend.selectedChat.jid)
                 spacing: 0
 
@@ -2190,7 +2190,6 @@ ApplicationWindow {
                             iconSize: 20
                             Accessible.name: qsTr("Cancel selection")
                             onClicked: window.endMessageSelection()
-                            background: Rectangle { radius: 20; color: parent.hovered ? Theme.hoverRow : "transparent" }
                             ToolTip.visible: hovered
                             ToolTip.text: Accessible.name
                         }
@@ -2199,8 +2198,8 @@ ApplicationWindow {
                             Layout.fillWidth: true
                             text: qsTr("%1 selected").arg(window.selectedMessages.length)
                             color: Theme.text
-                            font.pixelSize: 16
-                            font.weight: Font.Medium
+                            font.pixelSize: Theme.fontTitle
+                            font.weight: Font.DemiBold
                         }
                         ThemedToolButton {
                             objectName: "messageSelectionStarButton"
@@ -2211,7 +2210,6 @@ ApplicationWindow {
                             iconSize: 20
                             Accessible.name: qsTr("Star selected messages")
                             onClicked: window.starSelectedMessages(true)
-                            background: Rectangle { radius: 20; color: parent.hovered ? Theme.hoverRow : "transparent" }
                             ToolTip.visible: hovered
                             ToolTip.text: Accessible.name
                         }
@@ -2229,7 +2227,6 @@ ApplicationWindow {
                                 window.endMessageSelection()
                                 forwardDialog.open()
                             }
-                            background: Rectangle { radius: 20; color: parent.hovered ? Theme.hoverRow : "transparent" }
                             ToolTip.visible: hovered
                             ToolTip.text: Accessible.name
                         }
@@ -2243,7 +2240,6 @@ ApplicationWindow {
                             iconTint: Theme.danger
                             Accessible.name: qsTr("Delete selected messages")
                             onClicked: window.deleteSelectedMessages()
-                            background: Rectangle { radius: 20; color: parent.hovered ? Theme.hoverRow : "transparent" }
                             ToolTip.visible: hovered
                             ToolTip.text: Accessible.name
                         }
@@ -2266,6 +2262,9 @@ ApplicationWindow {
                             id: contactHeaderButton
                             objectName: "contactHeaderButton"
                             Layout.fillWidth: true
+                            // No wider than what it shows: the rest of the
+                            // header moves the window.
+                            Layout.maximumWidth: implicitWidth
                             Layout.preferredHeight: 56
                             flat: true
                             leftPadding: 0
@@ -2274,15 +2273,17 @@ ApplicationWindow {
                             Accessible.description: window.selectedPresenceText()
                             onClicked: window.openContactInfo()
                             background: Rectangle {
-                                radius: 10
+                                radius: Theme.radiusMedium
                                 color: parent.down ? Theme.pressedRow : parent.hovered ? Theme.hoverRow : "transparent"
+                                border.width: parent.visualFocus ? 2 : 0
+                                border.color: Theme.primary
                             }
                             contentItem: RowLayout {
                                 spacing: 10
                                 Avatar {
-                                    Layout.preferredWidth: 48
-                                    Layout.preferredHeight: 48
-                                    diameter: 48
+                                    Layout.preferredWidth: 40
+                                    Layout.preferredHeight: 40
+                                    diameter: 40
                                     title: window.friendlyTitle(backend.selectedChat.title, backend.selectedChat.jid)
                                     fallbackIdentity: title.startsWith("+") || title.startsWith(qsTr("Contact ·"))
                                     source: Theme.fileUrl(backend.selectedChat.avatar_path)
@@ -2298,8 +2299,8 @@ ApplicationWindow {
                                         Layout.minimumWidth: 0
                                         text: window.friendlyTitle(backend.selectedChat.title, backend.selectedChat.jid)
                                         color: Theme.text
-                                        font.pixelSize: 17
-                                        font.weight: Font.Medium
+                                        font.pixelSize: Theme.fontTitle
+                                        font.weight: Font.DemiBold
                                         // The header reads left to right, so the
                                         // name begins beside the avatar whatever
                                         // script it is written in.
@@ -2322,6 +2323,8 @@ ApplicationWindow {
                                 }
                             }
                         }
+
+                        Item { Layout.fillWidth: true }
 
                         // Which account answers here is not something the
                         // unified list can leave the reader to guess.
@@ -2354,7 +2357,6 @@ ApplicationWindow {
                             iconSize: 20
                             Accessible.name: qsTr("Search message history")
                             onClicked: window.openConversationSearch()
-                            background: Rectangle { radius: 20; color: parent.hovered ? Theme.hoverRow : "transparent" }
                             ToolTip.visible: hovered
                             ToolTip.text: Accessible.name
                         }
@@ -2369,7 +2371,6 @@ ApplicationWindow {
                             Accessible.name: qsTr("Conversation menu")
                             Accessible.description: conversationMenu.opened ? qsTr("Menu open") : qsTr("Menu closed")
                             onClicked: conversationMenu.toggleUnder(conversationMenuButton)
-                            background: Rectangle { radius: 20; color: parent.hovered ? Theme.hoverRow : "transparent" }
                             ToolTip.visible: hovered && !conversationMenu.visible
                             ToolTip.text: Accessible.name
 
@@ -2414,29 +2415,6 @@ ApplicationWindow {
                                     iconSource: Qt.resolvedUrl("icons/close.svg")
                                     onClicked: { conversationMenu.close(); backend.closeChat() }
                                 }
-                                Rectangle {
-                                    Layout.fillWidth: true
-                                    Layout.preferredHeight: 1
-                                    Layout.topMargin: 4
-                                    Layout.bottomMargin: 4
-                                    color: Theme.border
-                                }
-                                WhatsAppMenuItem {
-                                    objectName: "conversationBlockItem"
-                                    readonly property bool blocked:
-                                        backend.blockedContacts.indexOf(String(backend.selectedChat.jid || "")) >= 0
-                                    // Groups have no block, so the entry stays
-                                    // out of a group's menu rather than failing
-                                    // when pressed.
-                                    visible: !backend.selectedChat.is_group
-                                    text: blocked ? qsTr("Unblock") : qsTr("Block")
-                                    destructive: !blocked
-                                    iconSource: Qt.resolvedUrl("icons/block.svg")
-                                    onClicked: {
-                                        conversationMenu.close()
-                                        backend.setContactBlocked(backend.selectedChat.jid, !blocked)
-                                    }
-                                }
                                 WhatsAppMenuItem {
                                     objectName: "conversationFavoriteItem"
                                     readonly property bool favorite: Boolean(backend.selectedChat.favorite)
@@ -2456,14 +2434,35 @@ ApplicationWindow {
                                 WhatsAppMenuItem {
                                     objectName: "conversationDisappearingItem"
                                     text: qsTr("Disappearing messages")
-                                    iconSource: Qt.resolvedUrl("icons/mute.svg")
+                                    iconSource: Qt.resolvedUrl("icons/timer.svg")
                                     onClicked: { conversationMenu.close(); disappearingDialog.open() }
+                                }
+                                Rectangle {
+                                    width: parent.width
+                                    height: 1
+                                    color: Theme.border
+                                }
+                                WhatsAppMenuItem {
+                                    objectName: "conversationBlockItem"
+                                    readonly property bool blocked:
+                                        backend.blockedContacts.indexOf(String(backend.selectedChat.jid || "")) >= 0
+                                    // Groups have no block, so the entry stays
+                                    // out of a group's menu rather than failing
+                                    // when pressed.
+                                    visible: !backend.selectedChat.is_group
+                                    text: blocked ? qsTr("Unblock") : qsTr("Block")
+                                    destructive: !blocked
+                                    iconSource: Qt.resolvedUrl("icons/block.svg")
+                                    onClicked: {
+                                        conversationMenu.close()
+                                        backend.setContactBlocked(backend.selectedChat.jid, !blocked)
+                                    }
                                 }
                                 WhatsAppMenuItem {
                                     objectName: "conversationClearItem"
                                     text: qsTr("Clear chat")
                                     destructive: true
-                                    iconSource: Qt.resolvedUrl("icons/block.svg")
+                                    iconSource: Qt.resolvedUrl("icons/eraser.svg")
                                     onClicked: { conversationMenu.close(); conversationClearDialog.open() }
                                 }
                                 WhatsAppMenuItem {
@@ -2493,8 +2492,15 @@ ApplicationWindow {
                     Layout.fillWidth: true
                     Layout.preferredHeight: visible ? 46 : 0
                     visible: Boolean(pinned.id)
-                    color: Theme.surfaceRaised
-                    border.color: Theme.border
+                    color: Theme.surface
+
+                    Rectangle {
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.bottom: parent.bottom
+                        height: 1
+                        color: Theme.border
+                    }
 
                     RowLayout {
                         anchors.fill: parent
@@ -2528,7 +2534,6 @@ ApplicationWindow {
                             rotation: 90
                             Accessible.name: qsTr("Pinned message actions")
                             onClicked: pinnedMessageMenu.open()
-                            background: Rectangle { radius: 20; color: parent.hovered ? Theme.hoverRow : "transparent" }
                         }
                     }
 
@@ -2902,8 +2907,8 @@ ApplicationWindow {
                                 radius: width / 2
                                 color: jumpToLatestButton.down ? Theme.pressedRow
                                        : jumpToLatestButton.hovered ? Theme.hoverRow : Theme.surfaceRaised
-                                border.width: jumpToLatestButton.visualFocus ? 2 : 0
-                                border.color: Theme.primary
+                                border.width: jumpToLatestButton.visualFocus ? 2 : 1
+                                border.color: jumpToLatestButton.visualFocus ? Theme.primary : Theme.border
                             }
                         }
                     }
@@ -3025,7 +3030,7 @@ ApplicationWindow {
                             Layout.fillWidth: true
                             visible: Boolean(window.replyTargetId)
                             implicitHeight: replyRow.implicitHeight + 10
-                            radius: 10
+                            radius: Theme.radiusMedium
                             color: Theme.composer
                             border.color: Theme.border
                             RowLayout {
@@ -3073,7 +3078,7 @@ ApplicationWindow {
                             Layout.fillWidth: true
                             visible: backend.scheduledMessages.length > 0
                             implicitHeight: visible ? scheduledRow.implicitHeight + 10 : 0
-                            radius: 10
+                            radius: Theme.radiusMedium
                             color: Theme.composer
                             border.color: Theme.border
                             // The wait has to keep counting down. Read once, it
@@ -3119,12 +3124,14 @@ ApplicationWindow {
                                 AbstractButton {
                                     objectName: "openScheduledMessagesButton"
                                     implicitWidth: scheduledViewLabel.implicitWidth + 20
-                                    implicitHeight: 28
+                                    implicitHeight: 32
                                     Accessible.name: qsTr("Show scheduled messages")
                                     onClicked: window.openScheduledMessages()
                                     background: Rectangle {
-                                        radius: 14
-                                        color: parent.hovered ? Theme.hoverRow : "transparent"
+                                        radius: Theme.radiusSmall
+                                        color: parent.down ? Theme.pressedRow : parent.hovered ? Theme.hoverRow : "transparent"
+                                        border.width: parent.visualFocus ? 2 : 0
+                                        border.color: Theme.primary
                                     }
                                     contentItem: Label {
                                         id: scheduledViewLabel
@@ -3138,79 +3145,89 @@ ApplicationWindow {
                             }
                         }
 
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: Theme.spacing
+
+                            ThemedToolButton {
+                                id: attachmentButton
+                                objectName: "attachmentButton"
+                                // A post in a channel is text alone, for now.
+                                visible: !window.selectedIsChannel
+                                Layout.preferredWidth: 36
+                                Layout.preferredHeight: 36
+                                Layout.alignment: Qt.AlignBottom
+                                Layout.bottomMargin: 2
+                                iconSource: Qt.resolvedUrl("icons/plus.svg")
+                                iconSize: 20
+                                Accessible.name: qsTr("Attach")
+                                Accessible.description: attachmentMenu.opened
+                                    ? qsTr("Attachment options open") : qsTr("Attachment options closed")
+                                onClicked: window.toggleAttachmentMenu()
+                                background: Rectangle {
+                                    radius: height / 2
+                                    color: parent.down ? Theme.pressedRow
+                                        : parent.hovered || attachmentMenu.opened ? Theme.selectedRow : Theme.surfaceMuted
+                                    border.width: parent.visualFocus ? 2 : 0
+                                    border.color: Theme.primary
+                                }
+                                ToolTip.visible: hovered && !attachmentMenu.visible
+                                ToolTip.text: Accessible.name
+
+                                AttachmentMenu {
+                                    id: attachmentMenu
+                                    parent: Overlay.overlay
+                                    anchorItem: attachmentButton
+                                    anchorAlignLeft: true
+                                    anchorAbove: true
+                                    anchorOffsetX: -8
+                                    onDocumentRequested: documentFileDialog.open()
+                                    onPhotosVideosRequested: photosVideosFileDialog.open()
+                                    onAudioRequested: audioFileDialog.open()
+                                    onStickerRequested: emojiPicker.openStickerCreator()
+                                    onContactRequested: contactShareDialog.showFor(window.replyTargetId)
+                                    onPollRequested: pollCreationDialog.open()
+                                    onUnavailableRequested: feature => {
+                                        window.transientNotice = qsTr("%1 is not supported yet").arg(feature)
+                                        noticeTimer.restart()
+                                    }
+                                }
+                            }
+
                         Rectangle {
+                            id: composerCapsule
                             Layout.fillWidth: true
                             // The box grows with the message and then stops and
                             // scrolls. Sizing it to the text's unbounded height
                             // let a long message inflate it to fill the window,
                             // and a radius of half that turned it into a blob.
-                            implicitHeight: Math.max(52, Math.min(composer.implicitHeight, 148) + 8)
-                            radius: Math.min(height / 2, 22)
+                            implicitHeight: Math.max(40, Math.min(composer.implicitHeight, 140) + 4)
+                            radius: Math.min(height / 2, Theme.radiusLarge)
                             color: Theme.composer
-                            border.color: Theme.dark ? "transparent" : Theme.border
+                            border.color: Theme.border
 
                             RowLayout {
                                 anchors.fill: parent
-                                anchors.leftMargin: 6
-                                anchors.rightMargin: 6
-                                spacing: 4
-
-                                ThemedToolButton {
-                                    id: attachmentButton
-                                    objectName: "attachmentButton"
-                                    // A post in a channel is text alone, for now.
-                                    visible: !window.selectedIsChannel
-                                    Layout.minimumWidth: 36
-                                    Layout.preferredWidth: 36
-                                    Layout.maximumWidth: 36
-                                    Layout.preferredHeight: 44
-                                    iconSource: Qt.resolvedUrl("icons/attach.svg")
-                                    Accessible.name: qsTr("Attach")
-                                    Accessible.description: attachmentMenu.opened
-                                        ? qsTr("Attachment options open") : qsTr("Attachment options closed")
-                                    onClicked: window.toggleAttachmentMenu()
-                                    background: Rectangle {
-                                        radius: 22
-                                        color: parent.hovered || attachmentMenu.opened ? Theme.hoverRow : "transparent"
-                                    }
-                                    ToolTip.visible: hovered && !attachmentMenu.visible
-                                    ToolTip.text: Accessible.name
-
-                                    AttachmentMenu {
-                                        id: attachmentMenu
-                                        parent: Overlay.overlay
-                                        anchorItem: attachmentButton
-                                        anchorAlignLeft: true
-                                        anchorAbove: true
-                                        anchorOffsetX: -8
-                                        onDocumentRequested: documentFileDialog.open()
-                                        onPhotosVideosRequested: photosVideosFileDialog.open()
-                                        onAudioRequested: audioFileDialog.open()
-                                        onStickerRequested: emojiPicker.openStickerCreator()
-                                        onContactRequested: contactShareDialog.showFor(window.replyTargetId)
-                                        onPollRequested: pollCreationDialog.open()
-                                        onUnavailableRequested: feature => {
-                                            window.transientNotice = qsTr("%1 is not supported yet").arg(feature)
-                                            noticeTimer.restart()
-                                        }
-                                    }
-                                }
+                                anchors.leftMargin: 4
+                                anchors.rightMargin: 4
+                                spacing: composerCapsule.width >= 340 ? 4 : 0
 
                                 ThemedToolButton {
                                     id: emojiButton
                                     objectName: "emojiButton"
-                                    Layout.minimumWidth: 36
-                                    Layout.preferredWidth: 36
-                                    Layout.maximumWidth: 36
-                                    Layout.preferredHeight: 44
+                                    Layout.preferredWidth: 32
+                                    Layout.preferredHeight: 32
+                                    Layout.alignment: Qt.AlignBottom
+                                    Layout.bottomMargin: 4
                                     iconSource: Qt.resolvedUrl("icons/smile.svg")
+                                    iconSize: 20
+                                    highlighted: emojiPicker.opened
                                     Accessible.name: qsTr("Choose an emoji")
                                     Accessible.description: emojiPicker.opened ? qsTr("Emoji picker open") : qsTr("Emoji picker closed")
                                     onClicked: {
                                         attachmentMenu.close()
                                         emojiPicker.opened ? emojiPicker.close() : emojiPicker.open()
                                     }
-                                    background: Rectangle { radius: 22; color: parent.hovered || emojiPicker.opened ? Theme.hoverRow : "transparent" }
                                     ToolTip.visible: hovered
                                     ToolTip.text: Accessible.name
                                 }
@@ -3218,7 +3235,7 @@ ApplicationWindow {
                                 ScrollView {
                                     objectName: "composerScroll"
                                     Layout.fillWidth: true
-                                    Layout.minimumHeight: 44
+                                    Layout.minimumHeight: 36
                                     Layout.maximumHeight: 140
                                     clip: true
                                     ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
@@ -3227,14 +3244,14 @@ ApplicationWindow {
                                 TextArea {
                                     id: composer
                                     objectName: "messageComposer"
-                                    leftPadding: 10
-                                    rightPadding: 10
-                                    topPadding: 11
-                                    bottomPadding: 8
+                                    leftPadding: 4
+                                    rightPadding: 4
+                                    topPadding: 9
+                                    bottomPadding: 9
                                     placeholderText: qsTr("Type a message")
                                     color: Theme.text
                                     font.family: Application.font.family
-                                    font.pixelSize: 14
+                                    font.pixelSize: Theme.fontBody
                                     wrapMode: TextEdit.Wrap
                                     textFormat: TextEdit.PlainText
                                     ComposerText {
@@ -3291,7 +3308,7 @@ ApplicationWindow {
                                             enabled: composer.canPaste || backend.clipboardHasImage
                                             onClicked: {
                                                 composerEditMenu.close()
-                                                if (backend.clipboardHasImage) window.prepareClipboardPaste()
+                                                if (backend.clipboardHasImage || backend.clipboardFiles().length > 0) window.prepareClipboardPaste()
                                                 else composer.paste()
                                             }
                                         }
@@ -3314,12 +3331,21 @@ ApplicationWindow {
                                     }
                                     Keys.onPressed: event => {
                                         if (mentionPicker.handleKey(event)) { event.accepted = true; return }
+                                        // Typed into the message, Tab would leave the
+                                        // keyboard no way out of this field.
+                                        if (event.key === Qt.Key_Tab || event.key === Qt.Key_Backtab) {
+                                            const next = composer.nextItemInFocusChain(event.key === Qt.Key_Tab)
+                                            next.forceActiveFocus(event.key === Qt.Key_Tab ? Qt.TabFocusReason : Qt.BacktabFocusReason)
+                                            event.accepted = true
+                                            return
+                                        }
                                         if (event.key === Qt.Key_Menu || (event.key === Qt.Key_F10 && event.modifiers === Qt.ShiftModifier)) {
                                             composer.openEditMenu(composer.cursorPosition, composer.cursorRectangle.x, composer.cursorRectangle.y)
                                             event.accepted = true
                                             return
                                         }
-                                        if (event.matches(StandardKey.Paste) && backend.clipboardHasImage) {
+                                        if (event.matches(StandardKey.Paste)
+                                                && (backend.clipboardHasImage || backend.clipboardFiles().length > 0)) {
                                             window.prepareClipboardPaste()
                                             event.accepted = true
                                             return
@@ -3359,28 +3385,33 @@ ApplicationWindow {
                                 ToolButton {
                                     id: sendKeySwitch
                                     objectName: "composerSendKeySwitch"
+                                    // A narrow window keeps the room for the
+                                    // text; Settings has the same choice.
+                                    visible: composerCapsule.width >= 340
                                     Layout.preferredHeight: 32
+                                    Layout.alignment: Qt.AlignBottom
+                                    Layout.bottomMargin: 4
                                     focusPolicy: Qt.NoFocus
                                     leftPadding: 6
                                     rightPadding: 6
                                     Accessible.name: settingsPane.enterIsSend
-                                        ? qsTr("Enter sends. Switch to Ctrl+Enter")
-                                        : qsTr("Ctrl+Enter sends. Switch to Enter")
+                                        ? qsTr("Enter sends. Switch to %1Enter").arg(Theme.commandKey)
+                                        : qsTr("%1Enter sends. Switch to Enter").arg(Theme.commandKey)
                                     onClicked: settingsPane.enterIsSend = !settingsPane.enterIsSend
                                     background: Rectangle {
-                                        radius: 16
-                                        color: sendKeySwitch.hovered ? Theme.hoverRow : "transparent"
+                                        radius: Theme.radiusMedium
+                                        color: sendKeySwitch.down ? Theme.pressedRow : sendKeySwitch.hovered ? Theme.hoverRow : "transparent"
                                     }
                                     contentItem: Row {
                                         spacing: 4
                                         Repeater {
-                                            model: settingsPane.enterIsSend ? ["enter"] : ["Ctrl", "enter"]
+                                            model: settingsPane.enterIsSend ? ["enter"] : [Theme.commandKey.replace("+", ""), "enter"]
                                             Rectangle {
                                                 required property string modelData
                                                 anchors.verticalCenter: parent.verticalCenter
                                                 width: Math.max(22, keyLabel.implicitWidth + 10)
                                                 height: 22
-                                                radius: 5
+                                                radius: Theme.radiusSmall
                                                 color: "transparent"
                                                 border.color: Theme.textMuted
                                                 Text {
@@ -3412,16 +3443,14 @@ ApplicationWindow {
                                     // beside an empty composer is a control
                                     // for a message that does not exist.
                                     visible: composer.text.trim().length > 0 && !window.selectedIsChannel
-                                    Layout.preferredWidth: 44
-                                    Layout.preferredHeight: 44
+                                    Layout.preferredWidth: 32
+                                    Layout.preferredHeight: 32
+                                    Layout.alignment: Qt.AlignBottom
+                                    Layout.bottomMargin: 4
                                     iconSource: Qt.resolvedUrl("icons/calendar.svg")
-                                    iconTint: Theme.icon
+                                    iconSize: 18
                                     Accessible.name: qsTr("Schedule this message")
                                     enabled: !backend.busy
-                                    background: Rectangle {
-                                        radius: 22
-                                        color: parent.hovered ? Theme.hoverRow : "transparent"
-                                    }
                                     onClicked: window.openScheduleDialog()
                                     ToolTip.visible: hovered
                                     ToolTip.text: Accessible.name
@@ -3430,18 +3459,35 @@ ApplicationWindow {
                                 ThemedToolButton {
                                     id: sendButton
                                     objectName: "messageSendButton"
+                                    readonly property bool sends: composer.text.trim().length > 0
                                     // Empty, it records a voice note, which a
                                     // channel post cannot be.
-                                    visible: !window.selectedIsChannel || composer.text.trim().length > 0
-                                    Layout.preferredWidth: 44
-                                    Layout.preferredHeight: 44
-                                    iconSource: composer.text.trim().length > 0 ? Qt.resolvedUrl("icons/send.svg") : (window.recordingVoice ? Qt.resolvedUrl("icons/stop.svg") : Qt.resolvedUrl("icons/mic.svg"))
-                                    iconTint: composer.text.trim().length > 0 ? Theme.primaryText : Theme.icon
-                                    Accessible.name: composer.text.trim().length > 0 ? qsTr("Send message") : (window.recordingVoice ? qsTr("Stop and send voice message") : qsTr("Record voice message"))
+                                    visible: !window.selectedIsChannel || sends
+                                    Layout.preferredWidth: 32
+                                    Layout.preferredHeight: 32
+                                    Layout.alignment: Qt.AlignBottom
+                                    Layout.bottomMargin: 4
+                                    iconSize: sends ? 16 : 20
+                                    iconSource: sends ? Qt.resolvedUrl("icons/send.svg") : (window.recordingVoice ? Qt.resolvedUrl("icons/stop.svg") : Qt.resolvedUrl("icons/mic.svg"))
+                                    iconTint: sends ? Theme.primaryText : Theme.icon
+                                    Accessible.name: sends ? qsTr("Send message") : (window.recordingVoice ? qsTr("Stop and send voice message") : qsTr("Record voice message"))
                                     enabled: !backend.busy
                                     background: Rectangle {
-                                        radius: 22
-                                        color: composer.text.trim().length > 0 ? Theme.primary : parent.hovered ? Theme.hoverRow : "transparent"
+                                        radius: height / 2
+                                        color: sendButton.sends
+                                            ? Qt.darker(Theme.primary, sendButton.down ? 1.2 : sendButton.hovered ? 1.1 : 1)
+                                            : sendButton.down ? Theme.pressedRow : sendButton.hovered ? Theme.hoverRow : "transparent"
+                                        // Outside the button: on its edge the ring
+                                        // is lost in the fill or in the capsule.
+                                        Rectangle {
+                                            anchors.fill: parent
+                                            anchors.margins: -4
+                                            radius: height / 2
+                                            visible: sendButton.visualFocus
+                                            color: "transparent"
+                                            border.width: 2
+                                            border.color: Theme.primary
+                                        }
                                     }
                                     onClicked: {
                                         if (!enabled)
@@ -3467,6 +3513,7 @@ ApplicationWindow {
                                     ToolTip.text: Accessible.name
                                 }
                             }
+                        }
                         }
                     }
                     Timer { id: typingTimer; interval: 700; onTriggered: backend.setTyping(composer.text.length > 0) }
@@ -3516,7 +3563,7 @@ ApplicationWindow {
                 anchors.top: parent.top
                 anchors.right: parent.right
                 anchors.bottom: parent.bottom
-                width: Math.min(460, parent ? parent.width : 460)
+                width: !parent ? 460 : parent.width >= 640 ? Math.min(460, parent.width - 340) : parent.width
                 visible: window.chatSearchOpen
                 query: backend.conversationQuery
                 results: backend.searchResults
@@ -3632,6 +3679,7 @@ ApplicationWindow {
             visible: window.activeSection !== "chats" && window.activeSection !== "status"
                 && window.activeSection !== "media" && window.activeSection !== "profile"
             section: window.activeSection
+            listWidth: window.sidebarWidth
             onCreateChannelRequested: newChannelDialog.open()
             onFollowChannelRequested: followChannelDialog.open()
             onCreateCommunityRequested: newCommunityDialog.open()
@@ -3649,13 +3697,12 @@ ApplicationWindow {
                 spellingError: composerText.spellError
                 objectName: "settingsPane"
                 Layout.minimumWidth: 0
-                Layout.preferredWidth: Math.min(parent.width, 460)
-                Layout.maximumWidth: Math.min(parent.width, 460)
+                Layout.preferredWidth: Math.min(parent.width, window.sidebarWidth)
+                Layout.maximumWidth: Math.min(parent.width, window.sidebarWidth)
                 Layout.fillHeight: true
                 onLogoutRequested: logoutDialog.open()
                 onSaveAccountFileRequested: saveAccountDialog.open()
                 onShortcutsRequested: shortcutsDialog.open()
-                onAppearanceRequested: Theme.preferredMode = Theme.dark ? "light" : "dark"
                 onBugReportRequested: window.reportBug()
                 onBackRequested: window.leaveSection()
             }
@@ -3716,6 +3763,7 @@ ApplicationWindow {
             Layout.fillWidth: true
             Layout.fillHeight: true
             visible: window.activeSection === "status"
+            listWidth: window.sidebarWidth
             groups: backend.statusUpdates
             ownName: backend.status.user_name || backend.profile
             onGroupRequested: index => {
@@ -3729,6 +3777,31 @@ ApplicationWindow {
                 settingsPane.openSection = "privacy"
             }
         }
+    }
+
+    // Sits mostly on the conversation's side: the list's scroll bar ends at
+    // the line.
+    MouseArea {
+        objectName: "sidebarResizeHandle"
+        x: navigationRail.width + window.sidebarWidth - 3
+        anchors.top: sectionsRow.top
+        anchors.bottom: sectionsRow.bottom
+        width: 9
+        visible: sectionsRow.visible && window.activeSection !== "media"
+        cursorShape: Qt.SplitHCursor
+        preventStealing: true
+        property real grabOffset: 0
+        property bool dragging: false
+        onPressed: mouse => { grabOffset = mouse.x - 3; dragging = true }
+        onReleased: dragging = false
+        onCanceled: dragging = false
+        onPositionChanged: mouse => {
+            if (dragging)
+                appearanceSettings.sidebarWidth = Math.max(300, Math.min(window.width - navigationRail.width - 336,
+                    mapToItem(sectionsRow, mouse.x, 0).x - grabOffset - navigationRail.width))
+        }
+        // The second press may still move a little; that is not a drag.
+        onDoubleClicked: { dragging = false; appearanceSettings.sidebarWidth = 0 }
     }
 
     ChatMediaViewer {
@@ -4275,6 +4348,19 @@ ApplicationWindow {
         }
     }
 
+    // The close button's own path, so the tray decides what closing means.
+    Shortcut {
+        objectName: "closeWindowShortcut"
+        sequences: [StandardKey.Close]
+        enabled: Theme.mac
+        onActivated: window.close()
+    }
+    Shortcut {
+        objectName: "fullScreenShortcut"
+        sequences: [StandardKey.FullScreen]
+        enabled: Theme.mac
+        onActivated: window.visibility = window.visibility === Window.FullScreen ? Window.Windowed : Window.FullScreen
+    }
     Shortcut {
         sequences: ["Ctrl+,", "Ctrl+Alt+,"]
         onActivated: { window.showSection("profile"); settingsPane.openSection = "" }
@@ -4630,12 +4716,16 @@ ApplicationWindow {
                         Rectangle {
                             Layout.preferredWidth: shortcutKeys.implicitWidth + 16
                             Layout.preferredHeight: 24
-                            radius: 6
+                            radius: Theme.radiusSmall
                             color: Theme.surfaceMuted
                             Label {
                                 id: shortcutKeys
                                 anchors.centerIn: parent
-                                text: modelData.keys
+                                // macOS writes the modifiers as signs, Command last.
+                                text: Theme.mac
+                                    ? modelData.keys.replace(/Ctrl\+((?:Alt\+)?(?:Shift\+)?)/g, "$1\u2318")
+                                        .replace(/Alt\+/g, "\u2325").replace(/Shift\+/g, "\u21E7")
+                                    : modelData.keys
                                 color: Theme.textMuted
                                 font.pixelSize: 12
                             }
@@ -5360,7 +5450,6 @@ ApplicationWindow {
                     iconSize: 18
                     Accessible.name: qsTr("Cancel")
                     onClicked: dropSendDialog.close()
-                    background: Rectangle { radius: 18; color: parent.hovered ? Theme.hoverRow : "transparent" }
                 }
                 Label {
                     Layout.fillWidth: true

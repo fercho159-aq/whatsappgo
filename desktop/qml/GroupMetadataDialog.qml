@@ -31,12 +31,12 @@ Popup {
     anchors.centerIn: parent
     width: Math.min(500, parent ? parent.width - 32 : 500)
     height: Math.min(isName ? (error ? 360 : 300) : 480, parent ? parent.height - 32 : 480)
-    padding: 20
+    padding: Theme.spacingXLarge
     modal: true
     focus: true
     closePolicy: Popup.NoAutoClose
     Overlay.modal: Rectangle { color: Theme.dark ? "#B3000000" : "#99000000" }
-    background: Rectangle { color: Theme.surface; radius: 12; border.color: Theme.border }
+    background: Rectangle { color: Theme.surfaceRaised; radius: Theme.radiusLarge; border.color: Theme.border }
 
     function showFor(which) {
         if (!client.groupInfo.can_edit_info || client.groupActionBusy || client.groupInfoLoading) return
@@ -84,8 +84,8 @@ Popup {
             Layout.fillWidth: true
             text: root.isName ? qsTr("Edit group name") : qsTr("Edit group description")
             color: Theme.text
-            font.pixelSize: 20
-            font.weight: Font.Medium
+            font.pixelSize: Theme.fontTitle
+            font.weight: Font.DemiBold
         }
         Label {
             Layout.fillWidth: true
@@ -121,7 +121,7 @@ Popup {
                 placeholderText: qsTr("Add a description (leave empty to remove it)")
                 placeholderTextColor: Theme.textMuted
                 Accessible.name: qsTr("Group description")
-                background: Rectangle { color: Theme.surfaceMuted; radius: 8; border.color: descriptionField.activeFocus ? Theme.primary : Theme.border }
+                background: Rectangle { color: Theme.surfaceMuted; radius: Theme.radiusMedium; border.color: descriptionField.activeFocus ? Theme.primary : Theme.border }
                 // Enter starts a new line; Ctrl+Enter saves, as everywhere else.
                 Keys.onPressed: event => {
                     if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter)

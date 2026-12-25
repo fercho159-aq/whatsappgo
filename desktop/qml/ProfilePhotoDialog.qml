@@ -107,11 +107,11 @@ WhatsAppDialog {
             id: cancelButton
             objectName: "profilePhotoCancelButton"
             implicitWidth: cancelText.implicitWidth + 32
-            implicitHeight: 40
+            implicitHeight: 32
             Accessible.name: cancelText.text
             onClicked: root.close()
             background: Rectangle {
-                radius: 20
+                radius: Theme.radiusSmall
                 color: cancelButton.hovered ? Theme.hoverRow : "transparent"
                 border.width: cancelButton.visualFocus ? 2 : 1
                 border.color: cancelButton.visualFocus ? Theme.primary : Theme.border
@@ -128,21 +128,29 @@ WhatsAppDialog {
             id: saveButton
             objectName: "profilePhotoSaveButton"
             implicitWidth: saveText.implicitWidth + 36
-            implicitHeight: 40
+            implicitHeight: 32
             enabled: !backend.profilePhotoSaving && !backend.profilePhotoPreparing
                 && backend.status.connected === true && (root.removing || backend.profilePhotoPreview !== "")
             Accessible.name: root.removing ? qsTr("Remove profile photo") : qsTr("Save profile photo")
             onClicked: backend.saveProfilePhoto(root.removing)
             background: Rectangle {
-                radius: 20
+                radius: Theme.radiusSmall
                 color: !saveButton.enabled ? Theme.surfaceMuted : root.removing ? Theme.danger : Theme.primary
-                border.width: saveButton.visualFocus ? 2 : 0
-                border.color: Theme.text
+                // Outside the button: a ring inside a primary fill would not show.
+                Rectangle {
+                    anchors.fill: parent
+                    anchors.margins: -3
+                    radius: parent.radius + 3
+                    color: "transparent"
+                    border.width: 2
+                    border.color: Theme.primary
+                    visible: saveButton.visualFocus
+                }
             }
             contentItem: Label {
                 id: saveText
                 text: root.removing ? qsTr("Remove") : qsTr("Save")
-                color: saveButton.enabled ? Theme.primaryText : Theme.textMuted
+                color: !saveButton.enabled ? Theme.textMuted : root.removing ? Theme.dangerText : Theme.primaryText
                 horizontalAlignment: Text.AlignHCenter
                 verticalAlignment: Text.AlignVCenter
             }

@@ -30,14 +30,15 @@ QIcon badgedIcon(const QIcon &base, int count)
         painter.setRenderHint(QPainter::Antialiasing);
         painter.setRenderHint(QPainter::SmoothPixmapTransform);
         painter.drawPixmap(QRect(0, 0, size, size), base.pixmap(QSize(size, size), 1.0));
-        // Big enough to read at the 16 px a top bar draws it; "99+" shrinks
-        // its text rather than grow past the icon.
-        const qreal height = size * 0.6;
+        // Half the icon, so what is under it can still be recognised; "99+"
+        // shrinks its text rather than cover the whole width.
+        const qreal height = size * 0.5;
+        const qreal widest = size * 0.8;
         const qreal padding = height * (text.size() > 2 ? 0.1 : 0.3);
         QFont font;
         font.setBold(true);
         font.setPixelSize(qRound(height * 0.8));
-        while (font.pixelSize() > 5 && QFontMetricsF(font).horizontalAdvance(text) > size - 2 * padding)
+        while (font.pixelSize() > 5 && QFontMetricsF(font).horizontalAdvance(text) > widest - 2 * padding)
             font.setPixelSize(font.pixelSize() - 1);
         const qreal width = qMax(height, QFontMetricsF(font).horizontalAdvance(text) + 2 * padding);
         const QRectF badge(size - width, 0, width, height);

@@ -145,11 +145,17 @@ ItemDelegate {
     }
     readonly property bool fallbackIdentity: displayTitle.startsWith("+") || displayTitle.startsWith(qsTr("Contact ·"))
 
-    x: 8
-    width: Math.max(0, (ListView.view ? ListView.view.width : 376) - 16)
+    // Muted and accent text lose contrast on the deeper row fills.
+    readonly property color mutedColor: root.down || (Theme.dark && root.current) ? Theme.text : Theme.textMuted
+    readonly property color accentColor: !Theme.dark && (root.hovered || root.current || root.down) ? Theme.text : Theme.primary
+    // The neutral avatar is the same grey as a selected or pressed row.
+    readonly property color avatarFill: root.down || (root.current && !Theme.dark) ? Theme.surface : Theme.avatar
+
+    // The list holds the inset: a vertical view sets x itself.
+    width: ListView.view ? ListView.view.width : 376
     height: 72
     padding: 0
-    leftPadding: 12
+    leftPadding: 8
     rightPadding: 12
     hoverEnabled: true
     clip: true
@@ -190,21 +196,15 @@ ItemDelegate {
 
     background: Rectangle {
         objectName: "chatRowBackground"
-        radius: 12
-        color: root.down ? Theme.pressedRow : root.current ? Theme.selectedRow : root.hovered ? Theme.hoverRow : Theme.surface
-        Rectangle {
-            visible: root.activeFocus
-            anchors.fill: parent
-            anchors.margins: 2
-            color: "transparent"
-            border.color: Theme.primary
-            border.width: 2
-            radius: 4
-        }
+        radius: Theme.radiusMedium
+        color: root.down ? Theme.navigationPressed : root.current ? Theme.navigationSelected
+            : root.hovered ? Theme.navigationHover : "transparent"
+        border.width: root.activeFocus ? 2 : 0
+        border.color: Theme.primary
     }
 
     contentItem: RowLayout {
-        spacing: 13
+        spacing: Theme.spacing
 
         Button {
             id: statusButton
@@ -227,7 +227,9 @@ ItemDelegate {
             }
             background: Rectangle {
                 radius: width / 2
-                color: statusButton.hovered ? Theme.hoverRow : "transparent"
+                color: statusButton.hovered ? Theme.navigationHover : "transparent"
+                border.width: statusButton.visualFocus ? 2 : 0
+                border.color: Theme.primary
             }
             contentItem: Item {
                 StatusAvatar {
@@ -235,6 +237,7 @@ ItemDelegate {
                     anchors.centerIn: parent
                     visible: root.statusGroupIndex >= 0
                     diameter: 56
+                    fill: root.avatarFill
                     itemCount: Math.max(1, root.statusItemCount)
                     title: root.displayTitle
                     source: Theme.fileUrl(root.modelData.avatar_path)
@@ -244,6 +247,7 @@ ItemDelegate {
                     anchors.centerIn: parent
                     visible: root.statusGroupIndex < 0
                     diameter: 49
+                    fill: root.avatarFill
                     title: root.displayTitle
                     fallbackIdentity: root.fallbackIdentity
                     source: Theme.fileUrl(root.modelData.avatar_path)
@@ -270,11 +274,12 @@ ItemDelegate {
                     Layout.fillWidth: true
                     Layout.minimumWidth: 0
                     text: root.highlightQuery.length > 0
-                        ? SearchHighlight.markup(root.displayTitle, root.highlightQuery, Theme.primary)
+                        ? SearchHighlight.markup(root.displayTitle, root.highlightQuery, root.accentColor)
                         : root.displayTitle
                     textFormat: root.highlightQuery.length > 0 ? Text.StyledText : Text.PlainText
                     color: Theme.text
-                    font.pixelSize: 16
+                    font.pixelSize: Theme.fontBody
+                    font.weight: root.modelData.unread_count > 0 ? Font.DemiBold : Font.Medium
                     // The row itself reads left to right - avatar, name, then the
                     // timestamp on the right - so the name starts at the same
                     // place whatever script it is written in. Left to itself a
@@ -294,7 +299,7 @@ ItemDelegate {
                     Layout.preferredWidth: visible ? Math.min(110, accountBadgeLabel.implicitWidth + 12) : 0
                     Layout.preferredHeight: 18
                     Layout.alignment: Qt.AlignVCenter
-                    radius: 4
+                    radius: Theme.radiusSmall
                     color: Theme.surfaceMuted
                     Label {
                         id: accountBadgeLabel
@@ -312,7 +317,7 @@ ItemDelegate {
                 Label {
                     objectName: "chatTimestamp"
                     text: root.rowTimestampText
-                    color: root.modelData.unread_count > 0 ? Theme.primary : Theme.textMuted
+                    color: root.modelData.unread_count > 0 ? root.accentColor : root.mutedColor
                     font.pixelSize: 12
                     font.weight: root.modelData.unread_count > 0 ? Font.Medium : Font.Normal
                 }
@@ -320,6 +325,9 @@ ItemDelegate {
 
             RowLayout {
                 Layout.fillWidth: true
+                // Badges, emoji and Hebrew would each give the line its own
+                // height, and the name above would move with it.
+                Layout.preferredHeight: 22
                 spacing: 4
 
                 ReadReceipt {
@@ -328,6 +336,8 @@ ItemDelegate {
                         && String(root.modelData.last_message_status || "") !== ""
                     Layout.alignment: Qt.AlignVCenter
                     status: root.modelData.last_message_status || ""
+                    seenColor: root.current || root.down ? Theme.voicePlayed : Theme.readReceipt
+                    mutedColor: root.mutedColor
                 }
 
                 Label {
@@ -335,8 +345,8 @@ ItemDelegate {
                     visible: root.hasDraft
                     text: qsTr("Draft:")
                     textFormat: Text.PlainText
-                    color: Theme.primary
-                    font.pixelSize: 14
+                    color: root.accentColor
+                    font.pixelSize: Theme.fontControl
                     font.weight: Font.Medium
                 }
 
@@ -347,7 +357,7 @@ ItemDelegate {
                     height: 14
                     Layout.alignment: Qt.AlignVCenter
                     source: Qt.resolvedUrl("icons/calendar.svg")
-                    tint: Theme.primary
+                    tint: root.accentColor
                 }
 
                 Label {
@@ -357,8 +367,8 @@ ItemDelegate {
                         ? qsTr("%1 scheduled").arg(root.scheduledCount)
                         : qsTr("Scheduled")
                     textFormat: Text.PlainText
-                    color: Theme.primary
-                    font.pixelSize: 14
+                    color: root.accentColor
+                    font.pixelSize: Theme.fontControl
                     font.weight: Font.Medium
                 }
 
@@ -368,12 +378,12 @@ ItemDelegate {
                     // The enclosing layout negotiates its implicit width from
                     // this label. Basing the limit on that same width recurses
                     // when long participant names are incubated in the list.
-                    Layout.maximumWidth: Math.max(0, (root.availableWidth - 69) * 0.4)
+                    Layout.maximumWidth: Math.max(0, (root.availableWidth - 64) * 0.4)
                     Layout.minimumWidth: 0
                     text: "\u2068" + root.previewSender + "\u2069:"
                     textFormat: Text.PlainText
-                    color: Theme.textMuted
-                    font.pixelSize: 14
+                    color: root.mutedColor
+                    font.pixelSize: Theme.fontControl
                     elide: Text.ElideRight
                     maximumLineCount: 1
                     ToolTip.visible: senderHover.hovered || (root.activeFocus && truncated)
@@ -385,24 +395,35 @@ ItemDelegate {
                 TintedIcon {
                     objectName: "chatPreviewKindIcon"
                     visible: root.previewKindIcon !== ""
-                    Layout.preferredWidth: visible ? 15 : 0
-                    Layout.preferredHeight: 15
+                    Layout.preferredWidth: visible ? 14 : 0
+                    Layout.preferredHeight: 14
                     Layout.alignment: Qt.AlignVCenter
                     source: root.previewKindIcon !== "" ? Qt.resolvedUrl("icons/" + root.previewKindIcon) : ""
                     // A recording waiting to be listened to is marked here as
                     // well as in the conversation, so a list of chats says
                     // which one is holding something unheard.
-                    tint: root.unplayedVoiceNote ? Theme.primary : Theme.textMuted
+                    tint: root.unplayedVoiceNote ? root.accentColor : root.mutedColor
                 }
 
                 Label {
+                    id: previewLabel
                     objectName: "chatPreview"
                     Layout.fillWidth: true
+                    // Takes what is left, whatever the text it was cut to.
+                    Layout.preferredWidth: 0
                     Layout.minimumWidth: 0
                     Layout.leftMargin: root.previewKindIcon !== "" ? 2 : 0
-                    text: Theme.emojiRichText(root.previewText)
-                    color: Theme.textMuted
-                    font.pixelSize: 14
+                    // Rich text cannot elide itself, so it is cut beforehand.
+                    TextMetrics {
+                        id: previewMetrics
+                        font: previewLabel.font
+                        text: root.previewText
+                        elide: Text.ElideRight
+                        elideWidth: previewLabel.width
+                    }
+                    text: Theme.emojiRichText(width > 0 ? previewMetrics.elidedText : root.previewText)
+                    color: root.mutedColor
+                    font.pixelSize: Theme.fontControl
                     elide: Text.ElideRight
                     maximumLineCount: 1
                     textFormat: Text.RichText
@@ -418,7 +439,7 @@ ItemDelegate {
                     Layout.preferredHeight: visible ? 18 : 0
                     Layout.leftMargin: visible ? 6 : 0
                     Layout.alignment: Qt.AlignVCenter
-                    radius: 4
+                    radius: Theme.radiusSmall
                     color: Theme.surfaceMuted
                     Label {
                         id: archivedBadgeLabel
@@ -432,19 +453,33 @@ ItemDelegate {
                 // WhatsApp Web reveals a chevron on the hovered row that opens the
                 // same menu as right-click, and hides the pin/unread marks while
                 // it shows.
-                AbstractButton {
-                    id: rowMenuButton
-                    objectName: "chatRowMenuButton"
+                // The slot is as low as the line, so the 32 px target does not
+                // move the text when it appears.
+                Item {
                     visible: root.showRowMenu
-                    Layout.preferredWidth: visible ? 20 : 0
-                    Layout.preferredHeight: 20
-                    Layout.alignment: Qt.AlignVCenter
-                    Accessible.name: qsTr("Chat menu")
-                    contentItem: TintedIcon {
-                        source: Qt.resolvedUrl("icons/chevron-down.svg")
-                        tint: Theme.textMuted
+                    Layout.preferredWidth: visible ? 32 : 0
+                    Layout.preferredHeight: 18
+                    AbstractButton {
+                        id: rowMenuButton
+                        objectName: "chatRowMenuButton"
+                        anchors.centerIn: parent
+                        width: 32
+                        height: 32
+                        padding: 6
+                        hoverEnabled: true
+                        Accessible.name: qsTr("Chat menu")
+                        background: Rectangle {
+                            radius: Theme.radiusSmall
+                            color: rowMenuButton.down || rowMenuButton.hovered ? Theme.navigationPressed : "transparent"
+                            border.width: rowMenuButton.visualFocus ? 2 : 0
+                            border.color: Theme.primary
+                        }
+                        contentItem: TintedIcon {
+                            source: Qt.resolvedUrl("icons/chevron-down.svg")
+                            tint: rowMenuButton.hovered ? Theme.text : root.mutedColor
+                        }
+                        onClicked: root.openChatMenuAt(rowMenuButton, 0, rowMenuButton.height)
                     }
-                    onClicked: root.openChatMenuAt(rowMenuButton, 0, rowMenuButton.height)
                 }
 
                 Rectangle {
@@ -455,7 +490,7 @@ ItemDelegate {
                     radius: 11
                     color: root.selected ? Theme.primary : "transparent"
                     border.width: root.selected ? 0 : 2
-                    border.color: Theme.textMuted
+                    border.color: root.mutedColor
                     TintedIcon {
                         anchors.centerIn: parent
                         width: 14
@@ -491,11 +526,12 @@ ItemDelegate {
                 Rectangle {
                     objectName: "unreadBadge"
                     visible: root.modelData.unread_count > 0 && !root.showRowMenu
-                    Layout.preferredWidth: root.modelData.unread_count > 99 ? 26 : 20
+                    Layout.preferredWidth: Math.max(20, unreadCount.implicitWidth + 12)
                     Layout.preferredHeight: 20
                     radius: height / 2
                     color: Theme.primary
                     Label {
+                        id: unreadCount
                         anchors.centerIn: parent
                         text: root.modelData.unread_count > 99 ? "99+" : Number(root.modelData.unread_count || 0)
                         color: Theme.primaryText
@@ -586,10 +622,8 @@ ItemDelegate {
         }
 
         Rectangle {
-            Layout.fillWidth: true
-            Layout.preferredHeight: 1
-            Layout.topMargin: 4
-            Layout.bottomMargin: 4
+            width: parent.width
+            height: 1
             color: Theme.border
         }
 
@@ -613,7 +647,7 @@ ItemDelegate {
         WhatsAppMenuItem {
             objectName: "chatClearItem"
             text: qsTr("Clear chat")
-            iconSource: Qt.resolvedUrl("icons/block.svg")
+            iconSource: Qt.resolvedUrl("icons/eraser.svg")
             onClicked: {
                 chatMenu.close()
                 clearChatDialog.open()

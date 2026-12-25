@@ -39,7 +39,7 @@ Popup {
     // Suggestions must not finish an old close animation after a new query.
     enter: Transition {}
     exit: Transition {}
-    background: Rectangle { color: Theme.surface; radius: 12; border.color: Theme.border }
+    background: Rectangle { color: Theme.surfaceRaised; radius: Theme.radiusMedium; border.color: Theme.border }
     function dismiss() { dismissed = String(editor.text).slice(0, editor.cursorPosition); close() }
     function reset() { close(); requestedChat = ""; dismissed = "" }
     function update() {
@@ -127,7 +127,7 @@ Popup {
                 Accessible.role: Accessible.ListItem
                 Accessible.selected: index === root.selectedIndex
                 onClicked: root.choose(index)
-                background: Rectangle { radius: 8; color: parent.down ? Theme.pressedRow : parent.hovered || root.selectedIndex === parent.index ? Theme.hoverRow : "transparent" }
+                background: Rectangle { radius: Theme.radiusSmall; color: parent.down ? Theme.pressedRow : parent.hovered || root.selectedIndex === parent.index ? Theme.hoverRow : "transparent" }
                 contentItem: RowLayout {
                     spacing: 10
                     Avatar { diameter: 36; Layout.preferredWidth: 36; Layout.preferredHeight: 36; title: modelData.name; source: Theme.fileUrl(modelData.avatar_path); Accessible.ignored: true }
@@ -140,7 +140,7 @@ Popup {
         ColumnLayout {
             anchors.centerIn: parent
             visible: root.matches.length === 0
-            Label { text: root.client.groupInfoLoading ? qsTr("Loading group members…") : root.client.groupInfoError ? qsTr("Could not load group members") : qsTr("No matching members"); color: Theme.textMuted; font.pixelSize: 13 }
+            Label { text: root.client.groupInfoLoading ? qsTr("Loading group members…") : root.client.groupInfoError ? qsTr("Could not load group members") : qsTr("No matching members"); color: Theme.textMuted; font.pixelSize: Theme.fontControl }
             Button { visible: Boolean(root.client.groupInfoError) && !root.client.groupInfoLoading; text: qsTr("Retry"); onClicked: root.client.refreshGroupInfo() }
         }
     }

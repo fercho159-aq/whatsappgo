@@ -63,28 +63,21 @@ ThemedToolButton {
             // Leave the profile's head clear even when the count reads 99+.
             anchors.topMargin: -6
             anchors.rightMargin: -2
-            width: root.totalUnread > 99 ? 26 : 19
+            width: root.totalUnread > 99 ? 28 : 19
             height: 19
             radius: height / 2
             color: Theme.primary
-            border.color: Theme.surface
+            border.color: Theme.navigation
             border.width: 2
 
             Label {
                 anchors.centerIn: parent
                 text: root.totalUnread > 99 ? "99+" : root.totalUnread
                 color: Theme.primaryText
-                font.pixelSize: 10
+                font.pixelSize: Theme.fontMeta
                 font.weight: Font.Bold
             }
         }
-    }
-
-    background: Rectangle {
-        radius: width / 2
-        color: root.down ? Theme.pressedRow : root.hovered || root.activeFocus ? Theme.hoverRow : "transparent"
-        border.color: root.activeFocus ? Theme.primary : "transparent"
-        border.width: root.activeFocus ? 2 : 0
     }
 
     WhatsAppMenuPopup {

@@ -57,7 +57,7 @@ Item {
         id: resultList
         objectName: "searchResultsList"
         anchors.fill: parent
-        anchors.leftMargin: 7
+        anchors.leftMargin: 8
         anchors.rightMargin: 8
         model: root.rows
         clip: true
@@ -87,7 +87,7 @@ Item {
         horizontalAlignment: Text.AlignHCenter
         wrapMode: Text.Wrap
         color: Theme.textMuted
-        font.pixelSize: 14
+        font.pixelSize: Theme.fontControl
         text: qsTr("No chats, contacts or messages found")
         Accessible.name: text
     }
@@ -96,7 +96,7 @@ Item {
         id: sectionHeader
         Item {
             property var entry: ({})
-            height: 44
+            height: 36
             Label {
                 anchors.left: parent.left
                 anchors.leftMargin: 12
@@ -104,7 +104,8 @@ Item {
                 anchors.bottomMargin: 6
                 text: String(entry.label || "")
                 color: Theme.textMuted
-                font.pixelSize: 13
+                font.pixelSize: Theme.fontSmall
+                font.weight: Font.DemiBold
             }
         }
     }
@@ -139,25 +140,30 @@ Item {
             Accessible.name: qsTr("Start a chat with %1").arg(contactName)
             onClicked: root.chatChosen(String(item.jid || ""), contactName, String(item.account_profile || ""))
             background: Rectangle {
-                radius: 8
-                color: contactRow.hovered ? Theme.hoverRow : "transparent"
+                radius: Theme.radiusMedium
+                color: contactRow.down ? Theme.navigationPressed : contactRow.hovered ? Theme.navigationHover : "transparent"
+                border.width: contactRow.activeFocus ? 2 : 0
+                border.color: Theme.primary
             }
             contentItem: RowLayout {
-                spacing: 13
+                spacing: 11
                 Avatar {
                     Layout.preferredWidth: 49
                     Layout.preferredHeight: 49
                     diameter: 49
+                    fill: contactRow.down ? Theme.surface : Theme.avatar
                     title: contactRow.contactName
                     source: Theme.fileUrl(item.avatar_path)
                 }
                 Label {
                     Layout.fillWidth: true
                     Layout.minimumWidth: 0
-                    text: SearchHighlight.markup(contactRow.contactName, root.query, Theme.primary)
+                    text: SearchHighlight.markup(contactRow.contactName, root.query,
+                        !Theme.dark && (contactRow.hovered || contactRow.down) ? Theme.text : Theme.primary)
                     textFormat: Text.StyledText
                     color: Theme.text
-                    font.pixelSize: 16
+                    font.pixelSize: Theme.fontBody
+                    font.weight: Font.Medium
                     elide: Text.ElideRight
                     maximumLineCount: 1
                 }
@@ -193,8 +199,10 @@ Item {
             onClicked: root.messageChosen(String(item.chat_jid || ""), chatLabel, String(item.id || ""),
                                           String(item.account_profile || ""))
             background: Rectangle {
-                radius: 8
-                color: messageRow.hovered ? Theme.hoverRow : "transparent"
+                radius: Theme.radiusMedium
+                color: messageRow.down ? Theme.navigationPressed : messageRow.hovered ? Theme.navigationHover : "transparent"
+                border.width: messageRow.activeFocus ? 2 : 0
+                border.color: Theme.primary
             }
             contentItem: ColumnLayout {
                 spacing: 4
@@ -207,7 +215,8 @@ Item {
                         Layout.minimumWidth: 0
                         text: messageRow.chatLabel
                         color: Theme.text
-                        font.pixelSize: 15
+                        font.pixelSize: Theme.fontBody
+                        font.weight: Font.Medium
                         elide: Text.ElideRight
                         maximumLineCount: 1
                     }
@@ -240,10 +249,11 @@ Item {
                         Layout.minimumWidth: 0
                         // Message bodies come from other people and are drawn as
                         // rich text, so the markup helper escapes them first.
-                        text: SearchHighlight.markup(MessageSummary.body(item), root.query, Theme.primary)
+                        text: SearchHighlight.markup(MessageSummary.body(item), root.query,
+                            !Theme.dark && (messageRow.hovered || messageRow.down) ? Theme.text : Theme.primary)
                         textFormat: Text.StyledText
-                        color: Theme.textMuted
-                        font.pixelSize: 14
+                        color: messageRow.down ? Theme.text : Theme.textMuted
+                        font.pixelSize: Theme.fontControl
                         elide: Text.ElideRight
                         maximumLineCount: 1
                     }

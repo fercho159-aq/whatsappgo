@@ -110,6 +110,13 @@ private:
     // Only the changed interval and its next dated neighbour need updating.
     // Invalid timestamps do not interrupt the previous valid calendar day.
     void refreshDayStarts(int first = 0, int end = -1);
+    // Whether a new group of bubbles begins at this stored row. A group is one
+    // writer's consecutive messages, on one day and minutes apart, with no
+    // system message or unread divider between them. Rows are handed to QML
+    // with the answer as starts_group and ends_group. Out of range is a break.
+    bool groupBreaksBefore(int row) const;
+    // Emits dataChanged for one stored row; out of range is ignored.
+    void reportRow(int row);
     int insertionRowFor(qint64 timestamp, const QString &id) const;
 
     QVariantList m_messages;

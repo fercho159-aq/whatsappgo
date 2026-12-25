@@ -34,6 +34,7 @@ import (
 
 	"github.com/shukiv/whatsappgo/internal/gateway"
 	"github.com/shukiv/whatsappgo/internal/linkpreview"
+	"github.com/shukiv/whatsappgo/internal/mediaformat"
 	"github.com/shukiv/whatsappgo/internal/mediastore"
 	"github.com/shukiv/whatsappgo/internal/model"
 	"github.com/shukiv/whatsappgo/internal/notify"
@@ -739,6 +740,17 @@ func (c *Client) SendMedia(ctx context.Context, req gateway.MediaRequest) (model
 	if err != nil {
 		return model.Message{}, err
 	}
+	converted := false
+	if req.Voice {
+		note, err := mediaformat.VoiceNote(ctx, req.Path, c.mediaDir)
+		if err != nil {
+			return model.Message{}, err
+		}
+		if note != req.Path {
+			defer os.Remove(note)
+			req.Path, converted = note, true
+		}
+	}
 	f, err := os.Open(req.Path)
 	if err != nil {
 		return model.Message{}, err
@@ -752,6 +764,9 @@ func (c *Client) SendMedia(ctx context.Context, req gateway.MediaRequest) (model
 		return model.Message{}, errors.New("file exceeds 2 GiB limit")
 	}
 	mimeType := detectMIME(f, req.Path)
+	if converted {
+		mimeType = "audio/ogg; codecs=opus"
+	}
 	if _, err := f.Seek(0, io.SeekStart); err != nil {
 		return model.Message{}, err
 	}
@@ -1353,6 +1368,10 @@ func (c *Client) replyContext(ctx context.Context, chatJID, replyTo string) *waE
 }
 
 func detectMIME(f *os.File, path string) string {
+	// macOS answers audio/mp4a-latm, which WhatsApp does not know.
+	if strings.EqualFold(filepath.Ext(path), ".m4a") {
+		return "audio/mp4"
+	}
 	if byExt := mime.TypeByExtension(strings.ToLower(filepath.Ext(path))); byExt != "" {
 		return byExt
 	}

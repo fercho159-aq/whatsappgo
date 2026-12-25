@@ -11,6 +11,26 @@ ColumnLayout {
     id: root
     spacing: 0
 
+    // One rounded group of rows, as macOS System Settings draws them.
+    component SettingsCard: Rectangle {
+        default property alias rows: cardColumn.data
+        Layout.fillWidth: true
+        Layout.leftMargin: Theme.spacingLarge
+        Layout.rightMargin: Theme.spacingLarge
+        Layout.topMargin: Theme.spacing
+        Layout.bottomMargin: Theme.spacing
+        implicitHeight: cardColumn.implicitHeight + 2 * Theme.spacingSmall
+        radius: Theme.radiusMedium
+        color: Theme.dark ? Theme.surfaceRaised : Theme.navigation
+        ColumnLayout {
+            id: cardColumn
+            x: Theme.spacingSmall
+            y: Theme.spacingSmall
+            width: parent.width - 2 * Theme.spacingSmall
+            spacing: 0
+        }
+    }
+
     ProfilePhotoDialog { id: profilePhotoDialog }
 
     // "" is the top level; otherwise the open section. A command-line argument
@@ -30,7 +50,6 @@ ColumnLayout {
     // Writable: the composer's send-key switch flips it too.
     property alias enterIsSend: composerSettings.enterSends
     readonly property alias replaceEmoticons: composerSettings.replaceEmoticons
-    readonly property alias showWallpaper: composerSettings.showWallpaper
     readonly property alias photoQuality: composerSettings.photoQuality
     readonly property alias spellChecking: composerSettings.spellChecking
     readonly property alias spellLanguage: composerSettings.spellLanguage
@@ -46,7 +65,6 @@ ColumnLayout {
         // whether anyone chose it or not: a new name starts everyone afresh.
         property bool enterSends: false
         property bool replaceEmoticons: true
-        property bool showWallpaper: true
         property string photoQuality: "original"
         property bool spellChecking: false
         property string spellLanguage: "en_US"
@@ -55,7 +73,6 @@ ColumnLayout {
     signal logoutRequested()
     signal saveAccountFileRequested()
     signal shortcutsRequested()
-    signal appearanceRequested()
     signal bugReportRequested()
     signal backRequested()
 
@@ -244,15 +261,20 @@ ColumnLayout {
                 iconSize: 20
                 Accessible.name: root.openSection === "" ? qsTr("Back to chats") : qsTr("Back")
                 onClicked: root.goBack()
-                background: Rectangle { radius: 20; color: parent.hovered ? Theme.hoverRow : "transparent" }
+                background: Rectangle {
+                    radius: 20
+                    color: parent.down ? Theme.pressedRow : parent.hovered ? Theme.hoverRow : "transparent"
+                    border.width: parent.visualFocus ? 2 : 0
+                    border.color: Theme.primary
+                }
             }
             Label {
                 objectName: "settingsTitle"
                 Layout.fillWidth: true
                 text: root.openSection === "" ? qsTr("Settings") : root.sectionTitle(root.openSection)
                 color: Theme.text
-                font.pixelSize: 19
-                font.weight: Font.Medium
+                font.pixelSize: Theme.fontTitle
+                font.weight: Font.DemiBold
                 elide: Text.ElideRight
             }
         }
@@ -283,7 +305,9 @@ ColumnLayout {
         id: settingsSearch
         objectName: "settingsSearch"
         Layout.fillWidth: true
-        Layout.margins: 20
+        Layout.leftMargin: Theme.spacingLarge
+        Layout.rightMargin: Theme.spacingLarge
+        Layout.bottomMargin: Theme.spacing
         visible: root.openSection === ""
         placeholderText: qsTr("Search settings")
         Accessible.name: qsTr("Search settings")
@@ -312,7 +336,7 @@ ColumnLayout {
 
                 RowLayout {
                     Layout.fillWidth: true
-                    Layout.margins: 22
+                    Layout.margins: Theme.spacingLarge
                     spacing: 16
                     Avatar {
                         Layout.preferredWidth: 64
@@ -327,52 +351,56 @@ ColumnLayout {
                             objectName: "settingsAccountName"
                             text: backend.status.user_name || backend.profile
                             color: Theme.text
-                            font.pixelSize: 17
-                            font.weight: Font.Medium
+                            font.pixelSize: Theme.fontTitle
+                            font.weight: Font.DemiBold
                         }
                         Label {
                             text: root.ownPhone
                             color: Theme.textMuted
-                            font.pixelSize: 14
+                            font.pixelSize: Theme.fontSmall
                         }
                     }
                 }
 
-                Repeater {
-                    model: [
-                        { key: "profile", label: qsTr("Profile"), description: qsTr("Name, phone number and About"), icon: "user.svg" },
-                        { key: "account", label: qsTr("Account"), description: qsTr("Security notifications and account information"), icon: "lock.svg" },
-                        { key: "privacy", label: qsTr("Privacy"), description: qsTr("Personal information, blocked contacts and disappearing messages"), icon: "shield.svg" },
-                        { key: "chats", label: qsTr("Chats"), description: qsTr("Theme, wallpaper and composer preferences"), icon: "chats.svg" },
-                        { key: "notifications", label: qsTr("Notifications"), description: qsTr("Messages, groups, previews and sounds"), icon: "bell.svg" },
-                        { key: "shortcuts", label: qsTr("Keyboard shortcuts"), description: qsTr("Quick actions"), icon: "edit.svg" },
-                        { key: "help", label: qsTr("Help and feedback"), description: qsTr("Updates and reporting a problem"), icon: "info.svg" }
-                    ].filter(item => (item.label + " " + item.description).toLowerCase().indexOf(settingsSearch.text.toLowerCase().trim()) >= 0)
-                    SettingsRow {
-                        required property var modelData
-                        objectName: "settingsRow_" + modelData.key
-                        Layout.fillWidth: true
-                        text: modelData.label
-                        description: modelData.description
-                        showChevron: true
-                        iconSource: Qt.resolvedUrl("icons/" + modelData.icon)
-                        onClicked: modelData.key === "shortcuts" ? root.shortcutsRequested() : root.openSection = modelData.key
+                SettingsCard {
+                    Repeater {
+                        model: [
+                            { key: "profile", label: qsTr("Profile"), description: qsTr("Name, phone number and About"), icon: "user.svg" },
+                            { key: "account", label: qsTr("Account"), description: qsTr("Security notifications and account information"), icon: "lock.svg" },
+                            { key: "privacy", label: qsTr("Privacy"), description: qsTr("Personal information, blocked contacts and disappearing messages"), icon: "shield.svg" },
+                            { key: "chats", label: qsTr("Chats"), description: qsTr("Theme and composer preferences"), icon: "chats.svg" },
+                            { key: "notifications", label: qsTr("Notifications"), description: qsTr("Messages, groups, previews and sounds"), icon: "bell.svg" },
+                            { key: "shortcuts", label: qsTr("Keyboard shortcuts"), description: qsTr("Quick actions"), icon: "edit.svg" },
+                            { key: "help", label: qsTr("Help and feedback"), description: qsTr("Updates and reporting a problem"), icon: "info.svg" }
+                        ].filter(item => (item.label + " " + item.description).toLowerCase().indexOf(settingsSearch.text.toLowerCase().trim()) >= 0)
+                        SettingsRow {
+                            required property var modelData
+                            objectName: "settingsRow_" + modelData.key
+                            Layout.fillWidth: true
+                            text: modelData.label
+                            description: modelData.description
+                            showChevron: true
+                            iconSource: Qt.resolvedUrl("icons/" + modelData.icon)
+                            onClicked: modelData.key === "shortcuts" ? root.shortcutsRequested() : root.openSection = modelData.key
+                        }
                     }
                 }
-                SettingsRow {
-                    objectName: "settingsRow_logout"
-                    Layout.fillWidth: true
-                    text: qsTr("Log out")
-                    destructive: true
-                    iconSource: Qt.resolvedUrl("icons/logout.svg")
-                    onClicked: root.logoutRequested()
+                SettingsCard {
+                    SettingsRow {
+                        objectName: "settingsRow_logout"
+                        Layout.fillWidth: true
+                        text: qsTr("Log out")
+                        destructive: true
+                        iconSource: Qt.resolvedUrl("icons/logout.svg")
+                        onClicked: root.logoutRequested()
+                    }
                 }
             }
 
             // Profile
             ColumnLayout {
                 Layout.fillWidth: true
-                Layout.margins: 22
+                Layout.margins: Theme.spacingLarge
                 visible: root.openSection === "profile"
                 spacing: 12
                 Avatar {
@@ -385,63 +413,65 @@ ColumnLayout {
                     title: backend.status.user_name || backend.profile
                     source: Theme.fileUrl(backend.ownProfile.avatar_path || "")
                 }
-                SettingsRow {
-                    objectName: "settingsChangeProfilePhoto"
-                    Layout.fillWidth: true
-                    text: backend.profilePhotoSaving ? qsTr("Saving profile photo…") : qsTr("Change profile photo")
-                    iconSource: Qt.resolvedUrl("icons/camera.svg")
-                    enabled: backend.status.connected === true && !backend.profilePhotoSaving
-                    onClicked: profilePhotoDialog.choosePhoto()
-                }
-                SettingsRow {
-                    objectName: "settingsRemoveProfilePhoto"
-                    Layout.fillWidth: true
-                    visible: !!backend.ownProfile.avatar_path
-                    text: qsTr("Remove profile photo")
-                    iconSource: Qt.resolvedUrl("icons/delete.svg")
-                    destructive: true
-                    enabled: backend.status.connected === true && !backend.profilePhotoSaving && !backend.ownProfileLoading
-                    onClicked: profilePhotoDialog.confirmRemoval()
+                SettingsCard {
+                    Layout.leftMargin: 0
+                    Layout.rightMargin: 0
+                    SettingsRow {
+                        objectName: "settingsChangeProfilePhoto"
+                        Layout.fillWidth: true
+                        text: backend.profilePhotoSaving ? qsTr("Saving profile photo…") : qsTr("Change profile photo")
+                        iconSource: Qt.resolvedUrl("icons/camera.svg")
+                        enabled: backend.status.connected === true && !backend.profilePhotoSaving
+                        onClicked: profilePhotoDialog.choosePhoto()
+                    }
+                    SettingsRow {
+                        objectName: "settingsRemoveProfilePhoto"
+                        Layout.fillWidth: true
+                        visible: !!backend.ownProfile.avatar_path
+                        text: qsTr("Remove profile photo")
+                        iconSource: Qt.resolvedUrl("icons/delete.svg")
+                        destructive: true
+                        enabled: backend.status.connected === true && !backend.profilePhotoSaving && !backend.ownProfileLoading
+                        onClicked: profilePhotoDialog.confirmRemoval()
+                    }
                 }
                 Label {
                     text: qsTr("Your name")
                     color: Theme.textMuted
-                    font.pixelSize: 13
+                    font.pixelSize: Theme.fontSmall
                 }
                 CopyableInfoText {
                     objectName: "settingsProfileName"
                     Layout.fillWidth: true
                     text: backend.status.user_name || qsTr("Not set")
                     color: Theme.text
-                    font.pixelSize: 16
+                    font.pixelSize: Theme.fontBody
                     copyLabel: qsTr("Copy name")
                     onCopyRequested: value => backend.copyText(value)
                 }
                 Label {
                     text: qsTr("Photo, name and About changes made here sync to your WhatsApp account.")
                     color: Theme.textMuted
-                    font.pixelSize: 13
+                    font.pixelSize: Theme.fontSmall
                     wrapMode: Text.Wrap
                     Layout.fillWidth: true
                 }
-                SettingsRow {
-                    Layout.fillWidth: true
-                    text: qsTr("Edit profile name")
-                    iconSource: Qt.resolvedUrl("icons/edit.svg")
-                    enabled: backend.status.connected === true
-                    onClicked: profileNameDialog.open()
-                }
-                Rectangle {
-                    Layout.fillWidth: true
-                    Layout.topMargin: 8
-                    Layout.preferredHeight: 1
-                    color: Theme.border
+                SettingsCard {
+                    Layout.leftMargin: 0
+                    Layout.rightMargin: 0
+                    SettingsRow {
+                        Layout.fillWidth: true
+                        text: qsTr("Edit profile name")
+                        iconSource: Qt.resolvedUrl("icons/edit.svg")
+                        enabled: backend.status.connected === true
+                        onClicked: profileNameDialog.open()
+                    }
                 }
                 Label {
                     Layout.topMargin: 8
                     text: qsTr("About")
                     color: Theme.textMuted
-                    font.pixelSize: 13
+                    font.pixelSize: Theme.fontSmall
                 }
                 RowLayout {
                     Layout.fillWidth: true
@@ -461,20 +491,30 @@ ColumnLayout {
                         id: aboutSave
                         objectName: "settingsAboutSaveButton"
                         implicitWidth: aboutSaveLabel.implicitWidth + 36
-                        implicitHeight: 40
+                        implicitHeight: 36
                         enabled: backend.status.connected === true && !backend.ownProfileLoading && aboutField.text.trim() !== "" && aboutField.text.trim() !== String(backend.ownProfile.about || "")
                         Accessible.name: aboutSaveLabel.text
                         onClicked: backend.setAbout(aboutField.text)
                         background: Rectangle {
-                            radius: 20
+                            radius: Theme.radiusSmall
                             color: !aboutSave.enabled ? Theme.surfaceMuted
                                 : aboutSave.hovered ? Qt.darker(Theme.primary, 1.1) : Theme.primary
+                            // Outside the button: a ring inside a primary fill would not show.
+                            Rectangle {
+                                anchors.fill: parent
+                                anchors.margins: -3
+                                radius: parent.radius + 3
+                                color: "transparent"
+                                border.width: 2
+                                border.color: Theme.primary
+                                visible: aboutSave.visualFocus
+                            }
                         }
                         contentItem: Label {
                             id: aboutSaveLabel
                             text: qsTr("Save")
                             color: aboutSave.enabled ? Theme.primaryText : Theme.textMuted
-                            font.pixelSize: 14
+                            font.pixelSize: Theme.fontControl
                             horizontalAlignment: Text.AlignHCenter
                             verticalAlignment: Text.AlignVCenter
                         }
@@ -485,28 +525,33 @@ ColumnLayout {
                     visible: backend.ownProfileLoading || backend.ownProfileError !== ""
                     text: backend.ownProfileLoading ? qsTr("Loading your profile…") : backend.ownProfileError
                     color: backend.ownProfileError !== "" ? Theme.danger : Theme.textMuted
-                    font.pixelSize: 13
+                    font.pixelSize: Theme.fontSmall
                     wrapMode: Text.Wrap
                     textFormat: Text.PlainText
                 }
-                SettingsRow {
-                    Layout.fillWidth: true
+                SettingsCard {
+                    Layout.leftMargin: 0
+                    Layout.rightMargin: 0
                     visible: backend.ownProfileError !== ""
-                    text: qsTr("Retry loading profile")
-                    enabled: backend.status.connected === true && !backend.ownProfileLoading
-                    onClicked: backend.refreshOwnProfile()
+                    SettingsRow {
+                        Layout.fillWidth: true
+                        visible: backend.ownProfileError !== ""
+                        text: qsTr("Retry loading profile")
+                        enabled: backend.status.connected === true && !backend.ownProfileLoading
+                        onClicked: backend.refreshOwnProfile()
+                    }
                 }
                 Label {
                     Layout.topMargin: 16
                     text: qsTr("Phone number")
                     color: Theme.textMuted
-                    font.pixelSize: 13
+                    font.pixelSize: Theme.fontSmall
                 }
                 CopyableInfoText {
                     Layout.fillWidth: true
                     text: root.ownPhone || qsTr("Not available")
                     copyEnabled: root.ownPhone !== ""
-                    font.pixelSize: 16
+                    font.pixelSize: Theme.fontBody
                     copyLabel: qsTr("Copy phone number")
                     onCopyRequested: value => backend.copyText(value)
                 }
@@ -515,13 +560,13 @@ ColumnLayout {
             // Account
             ColumnLayout {
                 Layout.fillWidth: true
-                Layout.margins: 22
+                Layout.margins: Theme.spacingLarge
                 visible: root.openSection === "account"
                 spacing: 8
                 Label {
                     text: qsTr("Phone number")
                     color: Theme.textMuted
-                    font.pixelSize: 13
+                    font.pixelSize: Theme.fontSmall
                 }
                 CopyableInfoText {
                     objectName: "settingsAccountNumber"
@@ -529,43 +574,47 @@ ColumnLayout {
                     text: root.ownPhone || qsTr("Not available")
                     copyEnabled: root.ownPhone !== ""
                     color: Theme.text
-                    font.pixelSize: 16
+                    font.pixelSize: Theme.fontBody
                     copyLabel: qsTr("Copy phone number")
                     onCopyRequested: value => backend.copyText(value)
                 }
-                SettingsRow {
-                    Layout.fillWidth: true
-                    text: qsTr("Security notifications")
-                    description: qsTr("Security-code change alerts on this computer")
-                    iconSource: Qt.resolvedUrl("icons/shield.svg")
-                    showChevron: true
-                    onClicked: root.openSection = "security"
-                }
-                // The account itself, in one file, for a machine with no
-                // screen. What it holds and what happens to this copy is asked
-                // before anything is written; see Main.qml's saveAccountDialog.
-                SettingsRow {
-                    objectName: "settingsSaveAccountFile"
-                    Layout.fillWidth: true
-                    text: qsTr("Save account file")
-                    description: qsTr("Download this account as one file another machine can import")
-                    iconSource: Qt.resolvedUrl("icons/download.svg")
-                    enabled: backend.loggedIn
-                    onClicked: root.saveAccountFileRequested()
-                }
-                Repeater {
-                    model: [
-                        {title: qsTr("Request account information"), icon: "document.svg", detail: qsTr("Request your WhatsApp account report on your phone under Settings → Account → Request account info. This is separate from exporting a chat in WhatsAppGo.")},
-                        {title: qsTr("How to delete my account"), icon: "info.svg", detail: qsTr("Account deletion must be done in the official WhatsApp app under Settings → Account → Delete my account. Logging out here only unlinks this device; it does not delete your WhatsApp account.")}
-                    ]
+                SettingsCard {
+                    Layout.leftMargin: 0
+                    Layout.rightMargin: 0
                     SettingsRow {
-                        required property var modelData
                         Layout.fillWidth: true
-                        text: modelData.title
-                        description: qsTr("Manage in the official WhatsApp app")
-                        iconSource: Qt.resolvedUrl("icons/" + modelData.icon)
+                        text: qsTr("Security notifications")
+                        description: qsTr("Security-code change alerts on this computer")
+                        iconSource: Qt.resolvedUrl("icons/shield.svg")
                         showChevron: true
-                        onClicked: root.explain(modelData.title, modelData.detail)
+                        onClicked: root.openSection = "security"
+                    }
+                    // The account itself, in one file, for a machine with no
+                    // screen. What it holds and what happens to this copy is asked
+                    // before anything is written; see Main.qml's saveAccountDialog.
+                    SettingsRow {
+                        objectName: "settingsSaveAccountFile"
+                        Layout.fillWidth: true
+                        text: qsTr("Save account file")
+                        description: qsTr("Download this account as one file another machine can import")
+                        iconSource: Qt.resolvedUrl("icons/download.svg")
+                        enabled: backend.loggedIn
+                        onClicked: root.saveAccountFileRequested()
+                    }
+                    Repeater {
+                        model: [
+                            {title: qsTr("Request account information"), icon: "document.svg", detail: qsTr("Request your WhatsApp account report on your phone under Settings → Account → Request account info. This is separate from exporting a chat in WhatsAppGo.")},
+                            {title: qsTr("How to delete my account"), icon: "info.svg", detail: qsTr("Account deletion must be done in the official WhatsApp app under Settings → Account → Delete my account. Logging out here only unlinks this device; it does not delete your WhatsApp account.")}
+                        ]
+                        SettingsRow {
+                            required property var modelData
+                            Layout.fillWidth: true
+                            text: modelData.title
+                            description: qsTr("Manage in the official WhatsApp app")
+                            iconSource: Qt.resolvedUrl("icons/" + modelData.icon)
+                            showChevron: true
+                            onClicked: root.explain(modelData.title, modelData.detail)
+                        }
                     }
                 }
                 Label {
@@ -573,7 +622,7 @@ ColumnLayout {
                     Layout.fillWidth: true
                     text: qsTr("Requesting your account information and deleting your account are handled in WhatsApp on your phone.")
                     color: Theme.textMuted
-                    font.pixelSize: 13
+                    font.pixelSize: Theme.fontSmall
                     wrapMode: Text.Wrap
                 }
             }
@@ -582,21 +631,23 @@ ColumnLayout {
                 Layout.fillWidth: true
                 visible: root.openSection === "security"
                 spacing: 0
-                SettingsToggleRow {
-                    objectName: "settingsSecurityNotifications"
-                    Layout.fillWidth: true
-                    text: qsTr("Show security notifications on this computer")
-                    description: qsTr("Receive an alert when a contact's security code changes. Muted chats stay quiet. Alerts are silent on Linux; other desktops use their system sound settings. This preference applies only to this account on this computer.")
-                    on: backend.notificationSettings.security === true
-                    enabled: backend.daemonConnected && !backend.notificationSettingsBusy && backend.notificationSettings.security !== undefined
-                    onSwitched: value => backend.setNotificationSetting("security", value)
+                SettingsCard {
+                    SettingsToggleRow {
+                        objectName: "settingsSecurityNotifications"
+                        Layout.fillWidth: true
+                        text: qsTr("Show security notifications on this computer")
+                        description: qsTr("Receive an alert when a contact's security code changes. Muted chats stay quiet. Alerts are silent on Linux; other desktops use their system sound settings. This preference applies only to this account on this computer.")
+                        on: backend.notificationSettings.security === true
+                        enabled: backend.daemonConnected && !backend.notificationSettingsBusy && backend.notificationSettings.security !== undefined
+                        onSwitched: value => backend.setNotificationSetting("security", value)
+                    }
                 }
                 Label {
                     Layout.fillWidth: true
-                    Layout.margins: 22
+                    Layout.margins: Theme.spacingLarge
                     text: qsTr("Security codes can change when someone reinstalls WhatsApp or changes phones. A change does not by itself mean your conversation is compromised. Verify codes with your contact in the official WhatsApp app. Encryption remains enabled regardless of this switch.")
                     color: Theme.textMuted
-                    font.pixelSize: 14
+                    font.pixelSize: Theme.fontSmall
                     wrapMode: Text.Wrap
                 }
             }
@@ -607,79 +658,85 @@ ColumnLayout {
                 visible: root.openSection === "privacy"
                 spacing: 0
 
-                Repeater {
-                    model: root.privacyRows
-                    SettingsChoiceRow {
-                        required property var modelData
-                        objectName: "settingsPrivacy_" + modelData.key
-                        Layout.fillWidth: true
-                        text: modelData.label
-                        choices: modelData.choices
-                        choiceLabels: modelData.key === "read_receipts" ? [qsTr("On"), qsTr("Off")] : modelData.choices.map(root.choiceLabel)
-                        value: String(backend.privacySettings[modelData.key] || "")
-                        enabled: backend.status.connected === true && value !== ""
-                        onChoiceSelected: choice => {
-                            if (choice === "contact_blacklist")
-                                root.explain(qsTr("Privacy exceptions"), qsTr("Choose the excluded contacts in WhatsApp on your phone. This list cannot yet be edited here; your current choice has not been changed."))
-                            else backend.setPrivacySetting(modelData.key, choice)
+                SettingsCard {
+                    Repeater {
+                        model: root.privacyRows
+                        SettingsChoiceRow {
+                            required property var modelData
+                            objectName: "settingsPrivacy_" + modelData.key
+                            Layout.fillWidth: true
+                            text: modelData.label
+                            choices: modelData.choices
+                            choiceLabels: modelData.key === "read_receipts" ? [qsTr("On"), qsTr("Off")] : modelData.choices.map(root.choiceLabel)
+                            value: String(backend.privacySettings[modelData.key] || "")
+                            enabled: backend.status.connected === true && value !== ""
+                            onChoiceSelected: choice => {
+                                if (choice === "contact_blacklist")
+                                    root.explain(qsTr("Privacy exceptions"), qsTr("Choose the excluded contacts in WhatsApp on your phone. This list cannot yet be edited here; your current choice has not been changed."))
+                                else backend.setPrivacySetting(modelData.key, choice)
+                            }
                         }
+                    }
+
+                    SettingsRow {
+                        Layout.fillWidth: true
+                        text: qsTr("Status audience")
+                        description: qsTr("Who receives your 24-hour status updates")
+                        showChevron: true
+                        onClicked: root.openSection = "status_audience"
+                    }
+                    SettingsRow {
+                        Layout.fillWidth: true
+                        text: qsTr("Default message timer")
+                        description: qsTr("Choose a timer for new chats")
+                        showChevron: true
+                        onClicked: root.openSection = "default_timer"
                     }
                 }
 
-                SettingsRow {
-                    Layout.fillWidth: true
-                    text: qsTr("Status audience")
-                    description: qsTr("Who receives your 24-hour status updates")
-                    showChevron: true
-                    onClicked: root.openSection = "status_audience"
-                }
-                SettingsRow {
-                    Layout.fillWidth: true
-                    text: qsTr("Default message timer")
-                    description: qsTr("Choose a timer for new chats")
-                    showChevron: true
-                    onClicked: root.openSection = "default_timer"
-                }
-
-                SettingsRow {
-                    objectName: "settingsRow_blocked"
-                    Layout.fillWidth: true
-                    text: qsTr("Blocked contacts")
-                    trailingText: backend.blockedContacts.length > 0
-                        ? String(backend.blockedContacts.length) : ""
-                    iconSource: Qt.resolvedUrl("icons/block.svg")
-                    onClicked: root.openSection = "blocked"
-                }
-                SettingsToggleRow {
-                    Layout.fillWidth: true
-                    text: qsTr("Block high volumes from unknown accounts")
-                    description: qsTr("WhatsApp's advanced protection against unusually high message volumes from unknown accounts. This is not a block on every unknown sender.")
-                    on: backend.privacySettings.defense === "on_standard"
-                    enabled: backend.status.connected === true && String(backend.privacySettings.defense || "") !== ""
-                    onSwitched: value => backend.setPrivacySetting("defense", value ? "on_standard" : "off")
-                }
-                SettingsToggleRow {
-                    objectName: "settingsDisableLinkPreviews"
-                    Layout.fillWidth: true
-                    text: qsTr("Disable link previews")
-                    description: qsTr("Stop new website requests for composer previews and higher-resolution chat previews on this account and computer. Existing cached previews remain visible; requests already running may finish.")
-                    on: backend.localSettings.disable_link_previews === true
-                    enabled: backend.daemonConnected && !backend.localSettingsBusy && backend.localSettings.disable_link_previews !== undefined
-                    onSwitched: value => backend.setLocalSetting("disable_link_previews", value)
-                }
-                Repeater {
-                    model: [
-                        {title: qsTr("App lock"), detail: qsTr("WhatsAppGo does not currently have an app-specific password lock. Use your desktop's screen lock to protect this session.")},
-                        {title: qsTr("Protect IP address in calls"), detail: qsTr("WhatsAppGo cannot place or answer calls. Configure call privacy in the official WhatsApp app.")}
-                    ]
+                SettingsCard {
                     SettingsRow {
-                        required property var modelData
+                        objectName: "settingsRow_blocked"
                         Layout.fillWidth: true
-                        text: modelData.title
-                        description: qsTr("Availability and details")
-                        iconSource: Qt.resolvedUrl("icons/info.svg")
-                        showChevron: true
-                        onClicked: root.explain(modelData.title, modelData.detail)
+                        text: qsTr("Blocked contacts")
+                        trailingText: backend.blockedContacts.length > 0
+                            ? String(backend.blockedContacts.length) : ""
+                        iconSource: Qt.resolvedUrl("icons/block.svg")
+                        onClicked: root.openSection = "blocked"
+                    }
+                    SettingsToggleRow {
+                        Layout.fillWidth: true
+                        text: qsTr("Block high volumes from unknown accounts")
+                        description: qsTr("WhatsApp's advanced protection against unusually high message volumes from unknown accounts. This is not a block on every unknown sender.")
+                        on: backend.privacySettings.defense === "on_standard"
+                        enabled: backend.status.connected === true && String(backend.privacySettings.defense || "") !== ""
+                        onSwitched: value => backend.setPrivacySetting("defense", value ? "on_standard" : "off")
+                    }
+                    SettingsToggleRow {
+                        objectName: "settingsDisableLinkPreviews"
+                        Layout.fillWidth: true
+                        text: qsTr("Disable link previews")
+                        description: qsTr("Stop new website requests for composer previews and higher-resolution chat previews on this account and computer. Existing cached previews remain visible; requests already running may finish.")
+                        on: backend.localSettings.disable_link_previews === true
+                        enabled: backend.daemonConnected && !backend.localSettingsBusy && backend.localSettings.disable_link_previews !== undefined
+                        onSwitched: value => backend.setLocalSetting("disable_link_previews", value)
+                    }
+                }
+                SettingsCard {
+                    Repeater {
+                        model: [
+                            {title: qsTr("App lock"), detail: qsTr("WhatsAppGo does not currently have an app-specific password lock. Use your desktop's screen lock to protect this session.")},
+                            {title: qsTr("Protect IP address in calls"), detail: qsTr("WhatsAppGo cannot place or answer calls. Configure call privacy in the official WhatsApp app.")}
+                        ]
+                        SettingsRow {
+                            required property var modelData
+                            Layout.fillWidth: true
+                            text: modelData.title
+                            description: qsTr("Availability and details")
+                            iconSource: Qt.resolvedUrl("icons/info.svg")
+                            showChevron: true
+                            onClicked: root.explain(modelData.title, modelData.detail)
+                        }
                     }
                 }
             }
@@ -690,28 +747,30 @@ ColumnLayout {
                 spacing: 0
                 Label {
                     Layout.fillWidth: true
-                    Layout.margins: 22
+                    Layout.margins: Theme.spacingLarge
                     text: qsTr("Your current account default cannot be read by this linked-device library. Choose a duration below and Apply to change it. Per-chat timers remain available in Contact or Group info.")
                     color: Theme.textMuted
-                    font.pixelSize: 14
+                    font.pixelSize: Theme.fontSmall
                     wrapMode: Text.Wrap
                 }
-                SettingsChoiceRow {
-                    objectName: "settingsDefaultTimerChoice"
-                    Layout.fillWidth: true
-                    text: qsTr("New default")
-                    emptyValueLabel: qsTr("Choose duration")
-                    value: root.pendingTimer
-                    choices: ["86400", "604800", "7776000", "0"]
-                    choiceLabels: [qsTr("24 hours"), qsTr("7 days"), qsTr("90 days"), qsTr("Off")]
-                    enabled: backend.status.connected === true && !backend.defaultTimerBusy
-                    onChoiceSelected: value => root.pendingTimer = value
-                }
-                SettingsRow {
-                    Layout.fillWidth: true
-                    text: backend.defaultTimerBusy ? qsTr("Applying…") : qsTr("Apply default timer")
-                    enabled: root.pendingTimer !== "" && backend.status.connected === true && !backend.defaultTimerBusy
-                    onClicked: timerConfirmation.open()
+                SettingsCard {
+                    SettingsChoiceRow {
+                        objectName: "settingsDefaultTimerChoice"
+                        Layout.fillWidth: true
+                        text: qsTr("New default")
+                        emptyValueLabel: qsTr("Choose duration")
+                        value: root.pendingTimer
+                        choices: ["86400", "604800", "7776000", "0"]
+                        choiceLabels: [qsTr("24 hours"), qsTr("7 days"), qsTr("90 days"), qsTr("Off")]
+                        enabled: backend.status.connected === true && !backend.defaultTimerBusy
+                        onChoiceSelected: value => root.pendingTimer = value
+                    }
+                    SettingsRow {
+                        Layout.fillWidth: true
+                        text: backend.defaultTimerBusy ? qsTr("Applying…") : qsTr("Apply default timer")
+                        enabled: root.pendingTimer !== "" && backend.status.connected === true && !backend.defaultTimerBusy
+                        onClicked: timerConfirmation.open()
+                    }
                 }
             }
 
@@ -721,7 +780,7 @@ ColumnLayout {
                 spacing: 0
                 Label {
                     Layout.fillWidth: true
-                    Layout.margins: 22
+                    Layout.margins: Theme.spacingLarge
                     text: backend.statusAudienceLoading ? qsTr("Loading status audience…")
                         : backend.statusAudienceError !== "" ? backend.statusAudienceError
                         : backend.statusAudience.type === "contacts" ? qsTr("My contacts")
@@ -729,29 +788,31 @@ ColumnLayout {
                         : backend.statusAudience.type === "whitelist" ? qsTr("Only share with %1 contacts").arg((backend.statusAudience.jids || []).length)
                         : qsTr("Connect to WhatsApp to read your status audience.")
                     color: backend.statusAudienceError !== "" ? Theme.danger : Theme.text
-                    font.pixelSize: 16
+                    font.pixelSize: Theme.fontBody
                     wrapMode: Text.Wrap
                     textFormat: Text.PlainText
                 }
-                SettingsRow {
-                    Layout.fillWidth: true
-                    text: qsTr("View audience contacts")
-                    enabled: backend.status.connected === true
-                    onClicked: audienceContacts.open()
-                }
-                StatusAudienceDialog { id: audienceContacts; client: backend }
-                SettingsRow {
-                    Layout.fillWidth: true
-                    text: qsTr("Refresh audience")
-                    enabled: backend.status.connected === true && !backend.statusAudienceLoading
-                    onClicked: backend.refreshStatusAudience()
+                SettingsCard {
+                    SettingsRow {
+                        Layout.fillWidth: true
+                        text: qsTr("View audience contacts")
+                        enabled: backend.status.connected === true
+                        onClicked: audienceContacts.open()
+                    }
+                    StatusAudienceDialog { id: audienceContacts; client: backend }
+                    SettingsRow {
+                        Layout.fillWidth: true
+                        text: qsTr("Refresh audience")
+                        enabled: backend.status.connected === true && !backend.statusAudienceLoading
+                        onClicked: backend.refreshStatusAudience()
+                    }
                 }
                 Label {
                     Layout.fillWidth: true
-                    Layout.margins: 22
+                    Layout.margins: Theme.spacingLarge
                     text: qsTr("This is the default audience returned by WhatsApp for status broadcasts, separate from About visibility. Edit the included or excluded contacts in WhatsApp on your phone. WhatsAppGo uses that audience when posting a status.")
                     color: Theme.textMuted
-                    font.pixelSize: 14
+                    font.pixelSize: Theme.fontSmall
                     wrapMode: Text.Wrap
                 }
             }
@@ -763,22 +824,25 @@ ColumnLayout {
                 spacing: 0
                 Label {
                     Layout.fillWidth: true
-                    Layout.margins: 22
+                    Layout.margins: Theme.spacingLarge
                     visible: backend.blockedContacts.length === 0
                     text: qsTr("Nobody is blocked.")
                     color: Theme.textMuted
-                    font.pixelSize: 14
+                    font.pixelSize: Theme.fontSmall
                 }
-                Repeater {
-                    model: backend.blockedContacts
-                    SettingsRow {
-                        required property string modelData
-                        objectName: "settingsBlockedRow"
-                        Layout.fillWidth: true
-                        text: "+" + modelData.split("@")[0]
-                        iconSource: Qt.resolvedUrl("icons/user.svg")
-                        actionText: qsTr("Unblock")
-                        onActionClicked: backend.setContactBlocked(modelData, false)
+                SettingsCard {
+                    visible: backend.blockedContacts.length > 0
+                    Repeater {
+                        model: backend.blockedContacts
+                        SettingsRow {
+                            required property string modelData
+                            objectName: "settingsBlockedRow"
+                            Layout.fillWidth: true
+                            text: "+" + modelData.split("@")[0]
+                            iconSource: Qt.resolvedUrl("icons/user.svg")
+                            actionText: qsTr("Unblock")
+                            onActionClicked: backend.setContactBlocked(modelData, false)
+                        }
                     }
                 }
             }
@@ -788,96 +852,87 @@ ColumnLayout {
                 Layout.fillWidth: true
                 visible: root.openSection === "chats"
                 spacing: 0
-                SettingsRow {
-                    objectName: "settingsRow_theme"
-                    Layout.fillWidth: true
-                    text: qsTr("Theme")
-                    trailingText: Theme.dark ? qsTr("Dark") : qsTr("Light")
-                    iconSource: Qt.resolvedUrl(Theme.dark ? "icons/moon.svg" : "icons/sun.svg")
-                    onClicked: root.appearanceRequested()
-                }
-                SettingsChoiceRow {
-                    Layout.fillWidth: true
-                    text: qsTr("Appearance")
-                    value: Theme.preferredMode
-                    choices: ["system", "light", "dark"]
-                    choiceLabels: [qsTr("System default"), qsTr("Light"), qsTr("Dark")]
-                    onChoiceSelected: value => Theme.preferredMode = value
-                }
-                SettingsToggleRow {
-                    Layout.fillWidth: true
-                    text: qsTr("Chat wallpaper")
-                    description: qsTr("Show the doodle background in conversations.")
-                    on: composerSettings.showWallpaper
-                    onSwitched: value => composerSettings.showWallpaper = value
-                }
-                SettingsToggleRow {
-                    Layout.fillWidth: true
-                    text: qsTr("Replace text with emoji")
-                    description: qsTr("Convert emoticons such as :-) when you finish a word or send.")
-                    on: composerSettings.replaceEmoticons
-                    onSwitched: value => composerSettings.replaceEmoticons = value
-                }
-                SettingsToggleRow {
-                    objectName: "settingsRow_enterIsSend"
-                    Layout.fillWidth: true
-                    text: qsTr("Enter is send")
-                    description: qsTr("Enter sends the message as well as Ctrl+Enter. Off, Enter starts a new line.")
-                    on: composerSettings.enterSends
-                    onSwitched: value => composerSettings.enterSends = value
-                }
-                SettingsChoiceRow {
-                    objectName: "settingsPhotoQuality"
-                    Layout.fillWidth: true
-                    text: qsTr("Photo upload quality")
-                    value: composerSettings.photoQuality
-                    choices: ["standard", "hd", "original"]
-                    choiceLabels: [qsTr("Standard"), qsTr("HD"), qsTr("Original")]
-                    onChoiceSelected: value => composerSettings.photoQuality = value
+                SettingsCard {
+                    SettingsChoiceRow {
+                        Layout.fillWidth: true
+                        text: qsTr("Appearance")
+                        value: Theme.preferredMode
+                        choices: ["system", "light", "dark"]
+                        choiceLabels: [qsTr("System default"), qsTr("Light"), qsTr("Dark")]
+                        onChoiceSelected: value => Theme.preferredMode = value
+                    }
+                    SettingsToggleRow {
+                        Layout.fillWidth: true
+                        text: qsTr("Replace text with emoji")
+                        description: qsTr("Convert emoticons such as :-) when you finish a word or send.")
+                        on: composerSettings.replaceEmoticons
+                        onSwitched: value => composerSettings.replaceEmoticons = value
+                    }
+                    SettingsToggleRow {
+                        objectName: "settingsRow_enterIsSend"
+                        Layout.fillWidth: true
+                        text: qsTr("Enter is send")
+                        description: qsTr("Enter sends the message as well as %1Enter. Off, Enter starts a new line.").arg(Theme.commandKey)
+                        on: composerSettings.enterSends
+                        onSwitched: value => composerSettings.enterSends = value
+                    }
+                    SettingsChoiceRow {
+                        objectName: "settingsPhotoQuality"
+                        Layout.fillWidth: true
+                        text: qsTr("Photo upload quality")
+                        value: composerSettings.photoQuality
+                        choices: ["standard", "hd", "original"]
+                        choiceLabels: [qsTr("Standard"), qsTr("HD"), qsTr("Original")]
+                        onChoiceSelected: value => composerSettings.photoQuality = value
+                    }
                 }
                 Label {
                     Layout.fillWidth: true
-                    Layout.leftMargin: 22
-                    Layout.rightMargin: 22
+                    Layout.leftMargin: Theme.spacingLarge
+                    Layout.rightMargin: Theme.spacingLarge
                     text: qsTr("Standard resizes JPEG/PNG photos to at most 1600 px; HD to 3840 px. Converted photos use JPEG with a white background. Original sends unchanged bytes, including metadata. Applies to this desktop, including pasted images. Documents, animations and videos stay unchanged.")
                     color: Theme.textMuted
-                    font.pixelSize: 13
+                    font.pixelSize: Theme.fontSmall
                     wrapMode: Text.Wrap
                 }
-                SettingsToggleRow {
-                    objectName: "settingsSpellChecking"
-                    Layout.fillWidth: true
-                    text: qsTr("Spell check")
-                    description: qsTr("Underline misspelled words as you type. Right-click a word for suggestions. Uses local Aspell dictionaries; your draft is never sent to a spelling service.")
-                    on: composerSettings.spellChecking
-                    enabled: root.spellingDictionaries.length > 0
-                    onSwitched: value => composerSettings.spellChecking = value
-                }
-                SettingsChoiceRow {
-                    Layout.fillWidth: true
-                    text: qsTr("Spelling dictionary")
-                    value: composerSettings.spellLanguage
-                    choices: root.spellingDictionaries
-                    choiceLabels: root.spellingDictionaries
-                    enabled: root.spellingDictionaries.length > 0
-                    onChoiceSelected: value => composerSettings.spellLanguage = value
+                SettingsCard {
+                    SettingsToggleRow {
+                        objectName: "settingsSpellChecking"
+                        Layout.fillWidth: true
+                        text: qsTr("Spell check")
+                        description: qsTr("Underline misspelled words as you type. Right-click a word for suggestions. Uses local Aspell dictionaries; your draft is never sent to a spelling service.")
+                        on: composerSettings.spellChecking
+                        enabled: root.spellingDictionaries.length > 0
+                        onSwitched: value => composerSettings.spellChecking = value
+                    }
+                    SettingsChoiceRow {
+                        Layout.fillWidth: true
+                        text: qsTr("Spelling dictionary")
+                        value: composerSettings.spellLanguage
+                        choices: root.spellingDictionaries
+                        choiceLabels: root.spellingDictionaries
+                        enabled: root.spellingDictionaries.length > 0
+                        onChoiceSelected: value => composerSettings.spellLanguage = value
+                    }
                 }
                 Label {
                     Layout.fillWidth: true
-                    Layout.margins: 22
+                    Layout.margins: Theme.spacingLarge
                     visible: root.spellingError !== ""
                     text: root.spellingError
                     textFormat: Text.PlainText
                     color: Theme.textMuted
-                    font.pixelSize: 13
+                    font.pixelSize: Theme.fontSmall
                     wrapMode: Text.Wrap
                 }
-                SettingsRow {
-                    Layout.fillWidth: true
-                    text: qsTr("Media auto-download")
-                    description: qsTr("Choose which attachment types download automatically")
-                    showChevron: true
-                    onClicked: root.openSection = "auto_download"
+                SettingsCard {
+                    SettingsRow {
+                        Layout.fillWidth: true
+                        text: qsTr("Media auto-download")
+                        description: qsTr("Choose which attachment types download automatically")
+                        showChevron: true
+                        onClicked: root.openSection = "auto_download"
+                    }
                 }
             }
 
@@ -885,28 +940,30 @@ ColumnLayout {
                 Layout.fillWidth: true
                 visible: root.openSection === "auto_download"
                 spacing: 0
-                Repeater {
-                    model: [
-                        {key: "image", label: qsTr("Photos")}, {key: "video", label: qsTr("Videos and GIFs")},
-                        {key: "audio", label: qsTr("Audio and voice messages")}, {key: "document", label: qsTr("Documents")},
-                        {key: "sticker", label: qsTr("Stickers")}
-                    ]
-                    SettingsToggleRow {
-                        required property var modelData
-                        readonly property string preference: "download_" + modelData.key
-                        objectName: "settingsAutoDownload_" + modelData.key
-                        Layout.fillWidth: true
-                        text: modelData.label
-                        on: backend.localSettings[preference] === true
-                        enabled: backend.daemonConnected && !backend.localSettingsBusy && backend.localSettings[preference] !== undefined
-                        onSwitched: value => backend.setLocalSetting(preference, value)
+                SettingsCard {
+                    Repeater {
+                        model: [
+                            {key: "image", label: qsTr("Photos")}, {key: "video", label: qsTr("Videos and GIFs")},
+                            {key: "audio", label: qsTr("Audio and voice messages")}, {key: "document", label: qsTr("Documents")},
+                            {key: "sticker", label: qsTr("Stickers")}
+                        ]
+                        SettingsToggleRow {
+                            required property var modelData
+                            readonly property string preference: "download_" + modelData.key
+                            objectName: "settingsAutoDownload_" + modelData.key
+                            Layout.fillWidth: true
+                            text: modelData.label
+                            on: backend.localSettings[preference] === true
+                            enabled: backend.daemonConnected && !backend.localSettingsBusy && backend.localSettings[preference] !== undefined
+                            onSwitched: value => backend.setLocalSetting(preference, value)
+                        }
                     }
                 }
                 Label {
                     Layout.fillWidth: true
-                    Layout.margins: 22
+                    Layout.margins: Theme.spacingLarge
                     text: qsTr("Applies to incoming attachments and background history caching. Already downloaded files are kept. You can still download any attachment by clicking it. Transfers already running may finish; files over 50 MiB require a manual download.")
-                    font.pixelSize: 13
+                    font.pixelSize: Theme.fontSmall
                     color: Theme.textMuted
                     wrapMode: Text.Wrap
                 }
@@ -916,75 +973,81 @@ ColumnLayout {
                 Layout.fillWidth: true
                 visible: root.openSection === "notifications"
                 spacing: 0
-                Repeater {
-                    model: [
-                        {key: "messages", label: qsTr("Messages"), icon: "chats.svg"},
-                        {key: "groups", label: qsTr("Groups"), icon: "group-add.svg"},
-                        {key: "statuses", label: qsTr("Status"), icon: "status.svg"},
-                        {key: "calls", label: qsTr("Calls"), icon: "phone.svg"}
-                    ]
+                SettingsCard {
+                    Repeater {
+                        model: [
+                            {key: "messages", label: qsTr("Messages"), icon: "chats.svg"},
+                            {key: "groups", label: qsTr("Groups"), icon: "group-add.svg"},
+                            {key: "statuses", label: qsTr("Status"), icon: "status.svg"},
+                            {key: "calls", label: qsTr("Calls"), icon: "phone.svg"}
+                        ]
+                        SettingsRow {
+                            required property var modelData
+                            Layout.fillWidth: true
+                            text: modelData.label
+                            description: backend.notificationSettings[modelData.key] === undefined ? qsTr("Loading…")
+                                : backend.notificationSettings[modelData.key] ? qsTr("On") : qsTr("Off")
+                            iconSource: Qt.resolvedUrl("icons/" + modelData.icon)
+                            showChevron: true
+                            onClicked: root.openSection = "notification_" + modelData.key
+                        }
+                    }
+                }
+                SettingsCard {
+                    Repeater {
+                        model: [
+                            {key: "previews", label: qsTr("Show message previews"), detail: qsTr("Include message text in desktop notifications. Sender names remain visible.")},
+                            {key: "sounds", label: qsTr("Allow incoming sounds"), detail: Qt.platform.os === "linux" ? qsTr("Master switch for incoming alert sounds. Choose sounds separately under Messages, Groups, Status and Calls. Desktop sound settings also apply.") : qsTr("Manage notification sounds in your operating system settings.")},
+                            {key: "outgoing_sound", label: qsTr("Play a sound when sending messages"), detail: qsTr("Play the desktop message sound after a text, attachment or forwarded message sends successfully.")}
+                        ]
+                        SettingsToggleRow {
+                            required property var modelData
+                            Layout.fillWidth: true
+                            text: modelData.label
+                            description: modelData.detail
+                            on: backend.notificationSettings[modelData.key] === true
+                            enabled: backend.daemonConnected && !backend.notificationSettingsBusy
+                                && backend.notificationSettings[modelData.key] !== undefined
+                                && (modelData.key === "previews" || Qt.platform.os === "linux")
+                            onSwitched: value => backend.setNotificationSetting(modelData.key, value)
+                        }
+                    }
+                }
+                SettingsCard {
+                    Repeater {
+                        model: [
+                            {title: qsTr("Background sync"), detail: qsTr("Linked profiles keep syncing while WhatsAppGo is running, including when its window is hidden. Quitting the app stops its background services. No separate background-sync switch is required.")}
+                        ]
+                        SettingsRow {
+                            required property var modelData
+                            Layout.fillWidth: true
+                            text: modelData.title
+                            iconSource: Qt.resolvedUrl("icons/info.svg")
+                            showChevron: true
+                            onClicked: root.explain(modelData.title, modelData.detail)
+                        }
+                    }
                     SettingsRow {
-                        required property var modelData
+                        objectName: "settingsTestIncomingSound"
                         Layout.fillWidth: true
-                        text: modelData.label
-                        description: backend.notificationSettings[modelData.key] === undefined ? qsTr("Loading…")
-                            : backend.notificationSettings[modelData.key] ? qsTr("On") : qsTr("Off")
-                        iconSource: Qt.resolvedUrl("icons/" + modelData.icon)
-                        showChevron: true
-                        onClicked: root.openSection = "notification_" + modelData.key
+                        text: qsTr("Test incoming sound")
+                        description: qsTr("Preview the desktop sound without sending a message.")
+                        enabled: backend.daemonConnected && Qt.platform.os === "linux"
+                        onClicked: backend.testNotificationSound("incoming")
                     }
-                }
-                Repeater {
-                    model: [
-                        {key: "previews", label: qsTr("Show message previews"), detail: qsTr("Include message text in desktop notifications. Sender names remain visible.")},
-                        {key: "sounds", label: qsTr("Allow incoming sounds"), detail: Qt.platform.os === "linux" ? qsTr("Master switch for incoming alert sounds. Choose sounds separately under Messages, Groups, Status and Calls. Desktop sound settings also apply.") : qsTr("Manage notification sounds in your operating system settings.")},
-                        {key: "outgoing_sound", label: qsTr("Play a sound when sending messages"), detail: qsTr("Play the desktop message sound after a text, attachment or forwarded message sends successfully.")}
-                    ]
-                    SettingsToggleRow {
-                        required property var modelData
-                        Layout.fillWidth: true
-                        text: modelData.label
-                        description: modelData.detail
-                        on: backend.notificationSettings[modelData.key] === true
-                        enabled: backend.daemonConnected && !backend.notificationSettingsBusy
-                            && backend.notificationSettings[modelData.key] !== undefined
-                            && (modelData.key === "previews" || Qt.platform.os === "linux")
-                        onSwitched: value => backend.setNotificationSetting(modelData.key, value)
-                    }
-                }
-                Repeater {
-                    model: [
-                        {title: qsTr("Background sync"), detail: qsTr("Linked profiles keep syncing while WhatsAppGo is running, including when its window is hidden. Quitting the app stops its background services. No separate background-sync switch is required.")}
-                    ]
                     SettingsRow {
-                        required property var modelData
+                        objectName: "settingsTestOutgoingSound"
                         Layout.fillWidth: true
-                        text: modelData.title
-                        iconSource: Qt.resolvedUrl("icons/info.svg")
-                        showChevron: true
-                        onClicked: root.explain(modelData.title, modelData.detail)
+                        text: qsTr("Test outgoing sound")
+                        enabled: backend.daemonConnected && Qt.platform.os === "linux"
+                        onClicked: backend.testNotificationSound("outgoing")
                     }
-                }
-                SettingsRow {
-                    objectName: "settingsTestIncomingSound"
-                    Layout.fillWidth: true
-                    text: qsTr("Test incoming sound")
-                    description: qsTr("Preview the desktop sound without sending a message.")
-                    enabled: backend.daemonConnected && Qt.platform.os === "linux"
-                    onClicked: backend.testNotificationSound("incoming")
-                }
-                SettingsRow {
-                    objectName: "settingsTestOutgoingSound"
-                    Layout.fillWidth: true
-                    text: qsTr("Test outgoing sound")
-                    enabled: backend.daemonConnected && Qt.platform.os === "linux"
-                    onClicked: backend.testNotificationSound("outgoing")
                 }
                 Label {
                     Layout.fillWidth: true
-                    Layout.margins: 22
+                    Layout.margins: Theme.spacingLarge
                     text: qsTr("Saved for this account on this computer. Muted chats remain muted. Your desktop must also allow notifications for WhatsAppGo.")
-                    font.pixelSize: 13
+                    font.pixelSize: Theme.fontSmall
                     color: Theme.textMuted
                     wrapMode: Text.Wrap
                 }
@@ -995,42 +1058,44 @@ ColumnLayout {
                 visible: root.openSection.indexOf("notification_") === 0
                 readonly property string category: root.openSection.slice("notification_".length)
                 spacing: 0
-                Repeater {
-                    model: [
-                        {suffix: "", label: qsTr("Show notifications"), detail: qsTr("Show desktop alerts for this category.")},
-                        {suffix: "_reactions", label: qsTr("Show reaction notifications"), detail: qsTr("Notify when someone reacts to a message you sent. Removed reactions and history sync stay quiet.")},
-                        {suffix: "_sound", label: qsTr("Play sound"), detail: qsTr("Play a sound with alerts in this category. The incoming-sound master switch must also be on.")}
-                    ]
-                    SettingsToggleRow {
-                        required property var modelData
-                        readonly property string preference: categoryNotifications.category + modelData.suffix
-                        objectName: "settingsNotification_" + preference
-                        Layout.fillWidth: true
-                        visible: modelData.suffix !== "_reactions" || ["messages", "groups"].indexOf(categoryNotifications.category) >= 0
-                        text: modelData.label
-                        description: modelData.detail
-                        on: backend.notificationSettings[preference] === true
-                        enabled: backend.daemonConnected && !backend.notificationSettingsBusy
-                            && backend.notificationSettings[preference] !== undefined
-                            && (modelData.suffix !== "_sound" || Qt.platform.os === "linux")
-                        onSwitched: value => backend.setNotificationSetting(preference, value)
+                SettingsCard {
+                    Repeater {
+                        model: [
+                            {suffix: "", label: qsTr("Show notifications"), detail: qsTr("Show desktop alerts for this category.")},
+                            {suffix: "_reactions", label: qsTr("Show reaction notifications"), detail: qsTr("Notify when someone reacts to a message you sent. Removed reactions and history sync stay quiet.")},
+                            {suffix: "_sound", label: qsTr("Play sound"), detail: qsTr("Play a sound with alerts in this category. The incoming-sound master switch must also be on.")}
+                        ]
+                        SettingsToggleRow {
+                            required property var modelData
+                            readonly property string preference: categoryNotifications.category + modelData.suffix
+                            objectName: "settingsNotification_" + preference
+                            Layout.fillWidth: true
+                            visible: modelData.suffix !== "_reactions" || ["messages", "groups"].indexOf(categoryNotifications.category) >= 0
+                            text: modelData.label
+                            description: modelData.detail
+                            on: backend.notificationSettings[preference] === true
+                            enabled: backend.daemonConnected && !backend.notificationSettingsBusy
+                                && backend.notificationSettings[preference] !== undefined
+                                && (modelData.suffix !== "_sound" || Qt.platform.os === "linux")
+                            onSwitched: value => backend.setNotificationSetting(preference, value)
+                        }
                     }
                 }
                 Label {
                     Layout.fillWidth: true
-                    Layout.margins: 22
+                    Layout.margins: Theme.spacingLarge
                     visible: categoryNotifications.category === "statuses"
                     text: qsTr("Optional alerts for newly received status updates. Muted contacts, your own updates and history sync stay quiet. Message-preview settings also apply. Clicking an alert opens Status. Likes and mentions are not supported yet.")
-                    font.pixelSize: 13
+                    font.pixelSize: Theme.fontSmall
                     color: Theme.textMuted
                     wrapMode: Text.Wrap
                 }
                 Label {
                     Layout.fillWidth: true
-                    Layout.margins: 22
+                    Layout.margins: Theme.spacingLarge
                     visible: categoryNotifications.category === "calls"
                     text: qsTr("Receive a one-time alert when WhatsApp delivers an incoming call event. Answer on your phone; voice/video calling is not implemented in WhatsAppGo.")
-                    font.pixelSize: 13
+                    font.pixelSize: Theme.fontSmall
                     color: Theme.textMuted
                     wrapMode: Text.Wrap
                 }
@@ -1039,7 +1104,7 @@ ColumnLayout {
             // Help: what this copy is, and whether a newer one exists.
             ColumnLayout {
                 Layout.fillWidth: true
-                Layout.margins: 22
+                Layout.margins: Theme.spacingLarge
                 visible: root.openSection === "help"
                 spacing: 10
 
@@ -1056,7 +1121,7 @@ ColumnLayout {
                     Layout.fillWidth: true
                     text: root.updateText
                     color: Theme.textMuted
-                    font.pixelSize: 14
+                    font.pixelSize: Theme.fontSmall
                     wrapMode: Text.WordWrap
                 }
 
@@ -1069,20 +1134,30 @@ ColumnLayout {
                         id: updateButton
                         objectName: "settingsUpdateButton"
                         implicitWidth: updateButtonLabel.implicitWidth + 36
-                        implicitHeight: 40
+                        implicitHeight: 36
                         enabled: !root.updateBusy
                         Accessible.name: updateButtonLabel.text
                         onClicked: root.updateAction()
                         background: Rectangle {
-                            radius: 20
+                            radius: Theme.radiusSmall
                             color: !updateButton.enabled ? Theme.surfaceMuted
                                 : updateButton.hovered ? Qt.darker(Theme.primary, 1.1) : Theme.primary
+                            // Outside the button: a ring inside a primary fill would not show.
+                            Rectangle {
+                                anchors.fill: parent
+                                anchors.margins: -3
+                                radius: parent.radius + 3
+                                color: "transparent"
+                                border.width: 2
+                                border.color: Theme.primary
+                                visible: updateButton.visualFocus
+                            }
                         }
                         contentItem: Label {
                             id: updateButtonLabel
                             text: root.updateButtonText
                             color: updateButton.enabled ? Theme.primaryText : Theme.textMuted
-                            font.pixelSize: 14
+                            font.pixelSize: Theme.fontControl
                             horizontalAlignment: Text.AlignHCenter
                             verticalAlignment: Text.AlignVCenter
                         }
@@ -1093,33 +1168,36 @@ ColumnLayout {
                         objectName: "settingsReleasePageButton"
                         visible: String(backend.updateStatus.url || "") !== ""
                         implicitWidth: releasePageLabel.implicitWidth + 32
-                        implicitHeight: 40
+                        implicitHeight: 36
                         Accessible.name: releasePageLabel.text
                         onClicked: backend.openReleasePage()
                         background: Rectangle {
-                            radius: 20
-                            color: releasePageButton.hovered ? Theme.hoverRow : "transparent"
-                            border.color: Theme.border
-                            border.width: 1
+                            radius: Theme.radiusSmall
+                            color: releasePageButton.down ? Theme.pressedRow : releasePageButton.hovered ? Theme.hoverRow : "transparent"
+                            border.color: releasePageButton.visualFocus ? Theme.primary : Theme.border
+                            border.width: releasePageButton.visualFocus ? 2 : 1
                         }
                         contentItem: Label {
                             id: releasePageLabel
                             text: qsTr("What is new")
                             color: Theme.text
-                            font.pixelSize: 14
+                            font.pixelSize: Theme.fontControl
                             horizontalAlignment: Text.AlignHCenter
                             verticalAlignment: Text.AlignVCenter
                         }
                     }
                 }
 
-                SettingsRow {
-                    objectName: "settingsRow_reportProblem"
-                    Layout.fillWidth: true
-                    Layout.topMargin: 8
-                    text: qsTr("Report a problem")
-                    iconSource: Qt.resolvedUrl("icons/bug.svg")
-                    onClicked: root.bugReportRequested()
+                SettingsCard {
+                    Layout.leftMargin: 0
+                    Layout.rightMargin: 0
+                    SettingsRow {
+                        objectName: "settingsRow_reportProblem"
+                        Layout.fillWidth: true
+                        text: qsTr("Report a problem")
+                        iconSource: Qt.resolvedUrl("icons/bug.svg")
+                        onClicked: root.bugReportRequested()
+                    }
                 }
             }
         }

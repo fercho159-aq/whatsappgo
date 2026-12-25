@@ -88,8 +88,8 @@ Check whether the active focus item is inside the overlay, not the overlay's
 `visible` property: Qt can leave an empty overlay visible. Passive tooltips
 must not disable Escape. Verify with actual key presses after focusing the
 window, including a popup over a nested settings page.
-Wallpaper and emoticon replacement share the pane's existing local composer
-preferences. Unsupported settings show explicit availability guidance.
+Emoticon replacement shares the pane's existing local composer preferences.
+Unsupported settings show explicit availability guidance.
 
 Notification switches use `notifications.get` / `notifications.set` and the
 `notifications.updated` event. Each boolean lives in a separate metadata key
@@ -209,6 +209,13 @@ go test ./...
 go vet ./...
 ctest --test-dir desktop/build --output-on-failure
 ```
+
+Each desktop CTest runs with its own `HOME`, `CFFIXED_USER_HOME` and `XDG_*`
+directories under the build tree (`test-home/` in the desktop build directory),
+set at the end of `desktop/CMakeLists.txt`. A test that names its own directory
+keeps it. Starting the binary by hand with a `--*-test` option is not isolated
+and reaches the real account of whoever runs it. On macOS `HOME` alone is not
+enough: `CFFIXED_USER_HOME` is what moves the system folders.
 
 The desktop suite covers QML startup, clean
 stderr, themes, search and quoted-message navigation, selectable/linkified
@@ -444,6 +451,20 @@ download a toolchain, so `GOTOOLCHAIN=auto` is not a packaging solution.
 
 After changing Go dependencies, regenerate the Flatpak module source list as
 described in the root README.
+
+### macOS app icon
+
+Regenerate `packaging/macos/whatsappgo.icns` from the repo root. It needs
+`rsvg-convert` (Homebrew's `librsvg`) and `iconutil`, which ships with macOS:
+
+```bash
+mkdir /tmp/icon.iconset
+for s in 16 32 128 256 512; do
+  rsvg-convert -w $s -h $s assets/org.whatsappgo.Desktop.svg -o /tmp/icon.iconset/icon_${s}x${s}.png
+  rsvg-convert -w $((s*2)) -h $((s*2)) assets/org.whatsappgo.Desktop.svg -o /tmp/icon.iconset/icon_${s}x${s}@2x.png
+done
+iconutil -c icns /tmp/icon.iconset -o packaging/macos/whatsappgo.icns
+```
 
 ## Cutting a release
 

@@ -11,10 +11,13 @@ Canvas {
     id: root
 
     property string status: ""
+    // For a mark that is not on a plain background.
+    property color seenColor: Theme.readReceipt
+    property color mutedColor: Theme.textMuted
 
     readonly property bool delivered: status === "delivered" || status === "read" || status === "played"
     readonly property bool seen: status === "read" || status === "played"
-    readonly property color markColor: seen ? Theme.readReceipt : Theme.textMuted
+    readonly property color markColor: seen ? seenColor : mutedColor
     readonly property real tickSeparation: delivered ? 3 : 0
 
     implicitWidth: delivered ? 13 : 11

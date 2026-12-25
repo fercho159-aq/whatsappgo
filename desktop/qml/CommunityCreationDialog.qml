@@ -26,12 +26,12 @@ Popup {
     anchors.centerIn: parent
     width: Math.min(480, parent ? parent.width - 32 : 480)
     height: Math.min(440, parent ? parent.height - 32 : 440)
-    padding: 20
+    padding: Theme.spacingXLarge
     modal: true
     focus: true
     closePolicy: Popup.NoAutoClose
     Overlay.modal: Rectangle { color: Theme.dark ? "#B3000000" : "#99000000" }
-    background: Rectangle { color: Theme.surface; radius: 12; border.color: Theme.border }
+    background: Rectangle { color: Theme.surfaceRaised; radius: Theme.radiusLarge; border.color: Theme.border }
 
     onAboutToShow: {
         returnFocus = parent && parent.Window.window ? parent.Window.window.activeFocusItem : null
@@ -71,8 +71,8 @@ Popup {
             Layout.fillWidth: true
             text: qsTr("New community")
             color: Theme.text
-            font.pixelSize: 20
-            font.weight: Font.Medium
+            font.pixelSize: Theme.fontTitle
+            font.weight: Font.DemiBold
         }
         ScrollView {
             Layout.fillWidth: true

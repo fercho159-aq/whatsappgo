@@ -222,7 +222,7 @@ Popup {
 
     background: Rectangle {
         color: Theme.surfaceRaised
-        radius: 12
+        radius: Theme.radiusMedium
         border.color: Theme.border
     }
 
@@ -278,7 +278,7 @@ Popup {
                     }
                     background: Rectangle {
                         color: parent.hovered || parent.checked ? Theme.hoverRow : "transparent"
-                        radius: 8
+                        radius: Theme.radiusSmall
                         Rectangle {
                             visible: root.selectedCategory === index
                             anchors.left: parent.left
@@ -303,17 +303,17 @@ Popup {
             Layout.leftMargin: 12
             Layout.rightMargin: 12
             Layout.bottomMargin: 8
-            implicitHeight: 42
+            implicitHeight: 36
             leftPadding: 14
             rightPadding: 14
             placeholderText: qsTr("Search emoji")
             Accessible.name: placeholderText
             color: Theme.text
             background: Rectangle {
-                color: Theme.surfaceMuted
-                radius: 21
-                border.color: searchField.activeFocus ? Theme.primary : "transparent"
-                border.width: 2
+                color: Theme.input
+                radius: Theme.radiusMedium
+                border.color: searchField.activeFocus ? Theme.primary : Theme.border
+                border.width: searchField.activeFocus ? 2 : 1
             }
             Keys.onDownPressed: emojiGrid.forceActiveFocus()
         }
@@ -359,7 +359,7 @@ Popup {
                 }
                 background: Rectangle {
                     color: parent.down ? Theme.pressedRow : parent.hovered || parent.activeFocus ? Theme.hoverRow : "transparent"
-                    radius: 8
+                    radius: Theme.radiusSmall
                     border.color: parent.activeFocus ? Theme.primary : "transparent"
                     border.width: parent.activeFocus ? 2 : 0
                 }

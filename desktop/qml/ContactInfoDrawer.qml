@@ -216,8 +216,8 @@ Rectangle {
 
                 ThemedToolButton {
                     objectName: "contactInfoBackButton"
-                    Layout.preferredWidth: 48
-                    Layout.preferredHeight: 48
+                    Layout.preferredWidth: 44
+                    Layout.preferredHeight: 44
                     iconSource: Qt.resolvedUrl(root.sharedView ? "icons/back.svg" : "icons/close.svg")
                     iconSize: 22
                     Accessible.name: root.sharedView ? qsTr("Back to contact information") : qsTr("Close contact information")
@@ -229,7 +229,7 @@ Rectangle {
                         else
                             root.closeRequested()
                     }
-                    background: Rectangle { radius: 24; color: parent.hovered ? Theme.hoverRow : "transparent" }
+                    background: Rectangle { radius: width / 2; color: parent.down ? Theme.pressedRow : parent.hovered ? Theme.hoverRow : "transparent"; border.width: parent.visualFocus ? 2 : 0; border.color: Theme.primary }
                     ToolTip.visible: hovered
                     ToolTip.text: Accessible.name
                 }
@@ -238,8 +238,8 @@ Rectangle {
                     Layout.fillWidth: true
                     text: root.sharedView ? qsTr("Shared content") : (root.chat && root.chat.is_group ? qsTr("Group info") : qsTr("Contact info"))
                     color: Theme.text
-                    font.pixelSize: 18
-                    font.weight: Font.Medium
+                    font.pixelSize: Theme.fontTitle
+                    font.weight: Font.DemiBold
                 }
                 ThemedToolButton {
                     objectName: "contactSharedSelectButton"
@@ -304,6 +304,8 @@ Rectangle {
                         background: Rectangle {
                             radius: width / 2
                             color: parent.down ? Theme.pressedRow : parent.hovered ? Theme.hoverRow : "transparent"
+                            border.width: parent.visualFocus ? 2 : 0
+                            border.color: Theme.primary
                         }
                         contentItem: Avatar {
                             diameter: 120
@@ -336,8 +338,8 @@ Rectangle {
                         onEditRequested: root.groupActionRequested("edit_name", ({}))
                         onCopyRequested: value => root.copyRequested(value)
                         color: Theme.text
-                        font.pixelSize: 24
-                        font.weight: Font.Medium
+                        font.pixelSize: Theme.fontLargeTitle
+                        font.weight: Font.DemiBold
                     }
                     CopyableInfoText {
                         objectName: "contactInfoPhone"
@@ -391,10 +393,10 @@ Rectangle {
                                     Accessible.name: modelData.enabled ? modelData.label : qsTr("%1 is unavailable in the linked-device API").arg(modelData.label)
                                     onClicked: root.searchRequested()
                                     background: Rectangle {
-                                        radius: 26
-                                        color: parent.hovered ? Theme.hoverRow : Theme.surfaceMuted
-                                        border.width: 1
-                                        border.color: Theme.border
+                                        radius: width / 2
+                                        color: parent.down ? Theme.pressedRow : parent.hovered ? Theme.hoverRow : Theme.surfaceMuted
+                                        border.width: parent.visualFocus ? 2 : 1
+                                        border.color: parent.visualFocus ? Theme.primary : Theme.border
                                     }
                                     ToolTip.visible: hovered
                                     ToolTip.text: Accessible.name
@@ -418,7 +420,7 @@ Rectangle {
                     height: 72
                     Accessible.name: qsTr("Media, links and documents, %1 items").arg(root.sharedCount)
                     onClicked: root.showShared("media")
-                    background: Rectangle { color: parent.hovered ? Theme.hoverRow : Theme.surface }
+                    background: Rectangle { color: parent.down ? Theme.pressedRow : parent.hovered ? Theme.hoverRow : Theme.surface; border.width: parent.visualFocus ? 2 : 0; border.color: Theme.primary }
                     contentItem: RowLayout {
                         spacing: 14
                         TintedIcon { Layout.preferredWidth: 24; Layout.preferredHeight: 24; Layout.leftMargin: 16; source: Qt.resolvedUrl("icons/gallery.svg"); tint: Theme.icon }
@@ -445,7 +447,7 @@ Rectangle {
                             delegate: Rectangle {
                                 width: 96
                                 height: 96
-                                radius: 8
+                                radius: Theme.radiusMedium
                                 color: Theme.surfaceMuted
                                 clip: true
                                 Image {
@@ -529,12 +531,13 @@ Rectangle {
                     onClicked: root.disappearingRequested()
                     contentItem: RowLayout {
                         spacing: 14
-                        TintedIcon { Layout.preferredWidth: 24; Layout.preferredHeight: 24; Layout.leftMargin: 16; source: Qt.resolvedUrl("icons/mute.svg"); tint: Theme.icon }
+                        TintedIcon { Layout.preferredWidth: 24; Layout.preferredHeight: 24; Layout.leftMargin: 16; source: Qt.resolvedUrl("icons/timer.svg"); tint: Theme.icon }
                         ColumnLayout {
                             Layout.fillWidth: true
                             spacing: 1
-                            Label { text: qsTr("Disappearing messages"); color: Theme.text; font.pixelSize: 15 }
+                            Label { Layout.fillWidth: true; text: qsTr("Disappearing messages"); color: Theme.text; font.pixelSize: 15 }
                             Label {
+                                Layout.fillWidth: true
                                 readonly property int seconds: Number(root.chat && root.chat.disappearing_seconds || 0)
                                 text: seconds === 0 ? qsTr("Off")
                                     : seconds === 86400 ? qsTr("24 hours")
@@ -563,6 +566,25 @@ Rectangle {
                             enabled: false
                             opacity: 1
                             Accessible.name: qsTr("Mute notifications")
+                            Layout.rightMargin: 16
+                            padding: 0
+                            // The same switch the settings rows draw.
+                            indicator: Rectangle {
+                                implicitWidth: 38
+                                implicitHeight: 22
+                                radius: 11
+                                color: muteSwitch.checked ? Theme.primary : Theme.surfaceMuted
+                                border.width: muteSwitch.checked ? 0 : 1
+                                border.color: Theme.textMuted
+                                Rectangle {
+                                    width: 18
+                                    height: 18
+                                    radius: 9
+                                    y: 2
+                                    x: muteSwitch.checked ? parent.width - width - 2 : 2
+                                    color: muteSwitch.checked ? Theme.primaryText : Theme.textMuted
+                                }
+                            }
                         }
                     }
                 }
@@ -642,7 +664,7 @@ Rectangle {
                     onClicked: root.clearRequested()
                     contentItem: RowLayout {
                         spacing: 14
-                        TintedIcon { Layout.preferredWidth: 24; Layout.preferredHeight: 24; Layout.leftMargin: 16; source: Qt.resolvedUrl("icons/block.svg"); tint: Theme.danger }
+                        TintedIcon { Layout.preferredWidth: 24; Layout.preferredHeight: 24; Layout.leftMargin: 16; source: Qt.resolvedUrl("icons/eraser.svg"); tint: Theme.danger }
                         Label { Layout.fillWidth: true; text: qsTr("Clear chat"); color: Theme.danger; font.pixelSize: 15 }
                     }
                 }
@@ -716,6 +738,16 @@ Rectangle {
                             font.weight: root.activeCategory === modelData.key ? Font.Medium : Font.Normal
                         }
                         background: Item {
+                            id: tabBackground
+                            Rectangle {
+                                anchors.fill: parent
+                                anchors.margins: 2
+                                radius: Theme.radiusSmall
+                                color: "transparent"
+                                border.width: 2
+                                border.color: Theme.primary
+                                visible: tabBackground.parent.visualFocus
+                            }
                             Rectangle {
                                 anchors.left: parent.left
                                 anchors.right: parent.right
@@ -850,7 +882,7 @@ Rectangle {
                                 background: Rectangle {
                                     anchors.fill: parent
                                     anchors.margins: 2
-                                    radius: 8
+                                    radius: Theme.radiusMedium
                                     color: Theme.surfaceMuted
                                     border.width: tile.activeFocus || tile.picked ? 3 : 0
                                     border.color: Theme.primary
@@ -904,7 +936,7 @@ Rectangle {
                                         Accessible.name: tile.picked ? qsTr("Deselect shared item") : qsTr("Select shared item")
                                         onClicked: root.toggleSharedItem(tile.modelData)
                                         onActiveFocusChanged: if (activeFocus) root.revealSharedItem(this, months)
-                                        background: Rectangle { radius: 8; color: Theme.surface; opacity: 0.92 }
+                                        background: Rectangle { radius: Theme.radiusMedium; color: Theme.surface; opacity: 0.92 }
                                     }
                                 }
                             }
@@ -963,6 +995,7 @@ Rectangle {
                 background: Rectangle {
                     color: sharedRow.hovered || sharedRow.picked ? Theme.hoverRow : Theme.surface
                     border.width: sharedRow.activeFocus ? 2 : 0
+                    radius: Theme.radiusSmall
                     border.color: Theme.primary
                 }
                 contentItem: RowLayout {
@@ -981,7 +1014,7 @@ Rectangle {
                         Layout.preferredWidth: root.activeCategory === "links" ? 88 : 48
                         Layout.preferredHeight: root.activeCategory === "links" ? 88 : 48
                         Layout.leftMargin: 12
-                        radius: 8
+                        radius: Theme.radiusMedium
                         color: Theme.surfaceMuted
                         clip: true
                         Image {

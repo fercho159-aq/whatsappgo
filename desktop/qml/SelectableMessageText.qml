@@ -14,6 +14,10 @@ Item {
     readonly property string displayText: Theme.mentionDisplayText(plainText, mentions)
     property real maximumWidth: 420
     property color color: Theme.text
+    // On the reader's own green bubble, where the interface green a link and a
+    // selection are otherwise drawn in cannot be seen.
+    property bool onBubble: false
+    readonly property color linkColor: onBubble ? Theme.outgoingLink : Theme.link
     property font font: Qt.font({ pixelSize: 14 })
     readonly property alias selectedText: editor.selectedText
     // A message that fits on one line can carry its timestamp beside it.
@@ -58,7 +62,7 @@ Item {
         anchors.margins: -2
         visible: root.activeFocus && root.navigableMentions.length > 0
         color: "transparent"
-        border.color: Theme.primary
+        border.color: root.linkColor
         radius: 3
     }
 
@@ -91,7 +95,8 @@ Item {
         objectName: "messageBody"
         property string activeLink: ""
         anchors.fill: parent
-        text: Theme.mentionRichText(root.plainText, root.mentions, root.activeFocus ? root.focusedMentionIndex : -1)
+        text: Theme.mentionRichText(root.plainText, root.mentions, root.activeFocus ? root.focusedMentionIndex : -1,
+                                    root.linkColor, root.onBubble)
         textFormat: TextEdit.RichText
         readOnly: true
         selectByMouse: true
@@ -101,8 +106,8 @@ Item {
         persistentSelection: false
         wrapMode: TextEdit.Wrap
         color: root.color
-        selectionColor: Theme.primary
-        selectedTextColor: Theme.primaryText
+        selectionColor: root.onBubble ? Theme.outgoingText : Theme.primary
+        selectedTextColor: root.onBubble ? Theme.outgoingBubble : Theme.primaryText
         font: root.font
         renderType: Text.NativeRendering
         onLinkActivated: link => root.activateLink(link)
@@ -122,7 +127,7 @@ Item {
     Text {
         id: naturalMeasure
         visible: false
-        text: Theme.mentionRichText(root.plainText, root.mentions)
+        text: Theme.mentionRichText(root.plainText, root.mentions, -1, root.linkColor, root.onBubble)
         textFormat: Text.RichText
         renderType: Text.NativeRendering
         wrapMode: Text.NoWrap

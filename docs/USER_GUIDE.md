@@ -149,9 +149,29 @@ the reason code WhatsApp gave, in `account.log` in the profile's data folder.
 
 ## Multiple accounts
 
-Use the **+** button beside the account tabs, enter a local profile name, and
-link the second account. Each tab has separate credentials, history, cache, and
-connection. Selecting a tab starts its backend if it is not already running.
+Choose **Add another account** from the main menu, enter a local profile name,
+and link the second account. From then on a row of tabs across the top of the
+window shows every account with its unread total, and the **+** beside them adds
+the next one; there is no fixed limit. Each tab has separate credentials,
+history, cache, and connection. Selecting a tab starts its backend if it is not
+already running.
+
+### Unified inbox
+
+The first tab, **All accounts**, joins the chats of several accounts in one
+list, newest first with pinned chats on top. Each row names its account, and a
+contact who writes to two of them has one row for each. Opening a row opens the
+chat in its own account; the badge in the conversation header says which account
+you are writing from. The row menu acts on that same account.
+
+The gear beside the tabs chooses which accounts take part; a new account is
+included until it is left out. Search covers the accounts that take part, and
+**All**, **Unread**, **Favorites** and **Groups** apply to all of them. Starting
+a chat asks first which account to write from.
+
+Archived chats, lists, starred messages, selecting several chats, and unlinking
+belong to one account: choose its tab to use them. Status, calls, channels and
+settings always show the account that is open.
 
 The internal profile key identifies local storage and does not change the
 WhatsApp account name. Use the pen beside an account in the switcher to give it
@@ -498,10 +518,10 @@ sends no history of its own, so versions are kept from the moment this version
 of the application first sees them: a message corrected before that shows no
 earlier version.
 
-Beyond what is on screen, the application keeps collecting in the background:
-older messages first, then the attachments belonging to them. Both run slowly on
-purpose and continue across restarts, so a freshly linked account fills in over
-hours rather than all at once.
+Beyond what is on screen, the application keeps collecting attachments in the
+background, slowly on purpose and across restarts. Messages older than the ones
+the phone hands over when it is linked are asked for only when you scroll up to
+them: the phone shows a "Finished syncing" notification for each page it sends.
 
 To share a contact, choose **paperclip → Contact**, search by name or number,
 and select a result. You can also enter the two fields manually. Review or edit
@@ -808,7 +828,9 @@ Incoming messages use the native desktop notification service or portal unless
 the chat is muted; notification delivery does not depend on a tray icon. If a
 minimal desktop session installed but did not start `notification-daemon`,
 WhatsAppGo safely starts the trusted system copy when its backend starts.
-Clicking a notification opens its conversation. When the desktop provides a
+Clicking a notification opens its conversation. Every account notifies, not only
+the open one; with several, the notification names its account and a click
+switches to it. When the desktop provides a
 system tray, WhatsAppGo also places its icon there with connection status,
 **Open/Hide**, and **Quit WhatsAppGo** actions. Minimizing hides the window
 behind that icon. In the current development build, opening a chat or receiving
@@ -830,6 +852,12 @@ member identifier, never an opaque WhatsApp ID presented as a phone number.
 Long names are shortened in the header; hover over the header to read the full
 status. One-to-one chats keep the usual typing, recording and last-seen labels.
 Status-broadcast updates stay quiet unless enabled in **Notifications → Status**.
+
+The icon's menu lists the five latest unread chats of every account, leaving out
+muted ones, and opens each in its own account. Below them are the accounts with
+their unread totals, **New chat**, **Settings**, and, on macOS and Windows,
+**Mute notifications until I quit**. On macOS opening the menu leaves the window
+where it is.
 
 With a tray available, closing the window hides it and keeps notifications and
 the linked-device connection active. Minimizing works as in any other app: the

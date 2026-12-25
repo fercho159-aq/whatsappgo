@@ -81,6 +81,11 @@ class RpcClient final : public QObject
     Q_PROPERTY(QStringList profiles READ profiles NOTIFY profilesChanged)
     Q_PROPERTY(QVariantMap profileDisplayNames READ profileDisplayNames NOTIFY profileDisplayNamesChanged)
     Q_PROPERTY(QVariantMap profileUnreadCounts READ profileUnreadCounts NOTIFY profileUnreadCountsChanged)
+    // One list over several accounts. Its rows, and the search hits made while
+    // it is showing, name their account in "account_profile".
+    Q_PROPERTY(bool unifiedInbox READ unifiedInbox WRITE setUnifiedInbox NOTIFY unifiedInboxChanged)
+    Q_PROPERTY(QStringList unifiedProfiles READ unifiedProfiles NOTIFY unifiedProfilesChanged)
+    Q_PROPERTY(QAbstractItemModel *unifiedChatListModel READ unifiedChatListModel CONSTANT)
     Q_PROPERTY(QVariantList searchResults READ searchResults NOTIFY searchResultsChanged)
     Q_PROPERTY(bool searchLoading READ searchLoading NOTIFY searchResultsChanged)
     Q_PROPERTY(QString searchError READ searchError NOTIFY searchResultsChanged)
@@ -209,6 +214,18 @@ public:
     QStringList profiles() const { return m_profiles; }
     QVariantMap profileDisplayNames() const { return m_profileDisplayNames; }
     QVariantMap profileUnreadCounts() const { return m_profileUnreadCounts; }
+    bool unifiedInbox() const { return m_unifiedInbox; }
+    void setUnifiedInbox(bool unified);
+    QStringList unifiedProfiles() const;
+    QAbstractItemModel *unifiedChatListModel() { return &m_unifiedChatList; }
+    Q_INVOKABLE void setProfileUnified(const QString &profile, bool included);
+    Q_INVOKABLE void loadMoreUnifiedChats();
+    // The latest unread chats of every account that are not muted, newest
+    // first, for the tray. They are only kept once somebody asks to watch.
+    void watchUnreadChats();
+    QVariantList unreadChats(int limit) const;
+    // Opens a conversation of any account, switching to it first if needed.
+    Q_INVOKABLE void openChatIn(const QString &profile, const QString &jid, const QString &title);
     QVariantList searchResults() const { return m_searchResults; }
     bool searchLoading() const { return m_searchLoading; }
     QString searchError() const { return m_searchError; }
@@ -249,23 +266,25 @@ public:
     Q_INVOKABLE void searchChats(const QString &query);
     Q_INVOKABLE void setChatListFilter(const QString &filter);
     Q_INVOKABLE void refreshArchived();
-    Q_INVOKABLE void setChatPinned(const QString &jid, bool pinned);
-    Q_INVOKABLE void setChatMuted(const QString &jid, bool muted, int durationSeconds = 0);
-    Q_INVOKABLE void setChatArchived(const QString &jid, bool archived);
-    Q_INVOKABLE void deleteChat(const QString &jid);
-    Q_INVOKABLE void clearChat(const QString &jid);
+    // The profile names the account a unified inbox row belongs to; left out,
+    // it is the open account.
+    Q_INVOKABLE void setChatPinned(const QString &jid, bool pinned, const QString &profile = {});
+    Q_INVOKABLE void setChatMuted(const QString &jid, bool muted, int durationSeconds = 0, const QString &profile = {});
+    Q_INVOKABLE void setChatArchived(const QString &jid, bool archived, const QString &profile = {});
+    Q_INVOKABLE void deleteChat(const QString &jid, const QString &profile = {});
+    Q_INVOKABLE void clearChat(const QString &jid, const QString &profile = {});
     Q_INVOKABLE void setChatDisappearing(const QString &jid, int seconds);
     Q_INVOKABLE void exportChat(const QString &jid, const QString &destinationUrl);
     // Writes this account to a file another machine can import. deactivate
     // retires this copy, which is what keeps one account from being run in two
     // places; see docs/API.md.
     Q_INVOKABLE void exportProfile(const QString &destinationUrl, bool includeMedia, bool deactivate);
-    Q_INVOKABLE void setChatFavorite(const QString &jid, bool favorite);
+    Q_INVOKABLE void setChatFavorite(const QString &jid, bool favorite, const QString &profile = {});
     Q_INVOKABLE void markAllChatsRead();
     Q_INVOKABLE void createGroup(const QString &name, const QStringList &participants,
                                 const QString &token = QString(), const QString &profile = QString());
     Q_INVOKABLE void searchGroupContacts(const QString &query, const QString &token);
-    Q_INVOKABLE void setChatRead(const QString &jid, bool read);
+    Q_INVOKABLE void setChatRead(const QString &jid, bool read, const QString &profile = {});
     Q_INVOKABLE void openChat(const QString &jid, const QString &title);
     // Opening a channel shows what is already kept and then asks WhatsApp for
     // its recent posts, which no device is ever sent unasked.
@@ -372,7 +391,8 @@ public:
     Q_INVOKABLE void startPairing();
     Q_INVOKABLE void pairPhone(const QString &phone);
     Q_INVOKABLE void logout();
-    Q_INVOKABLE void switchProfile(const QString &profile);
+    // The chat, when given, opens as soon as the account answers.
+    Q_INVOKABLE void switchProfile(const QString &profile, const QString &chat = {}, const QString &title = {});
     Q_INVOKABLE void addProfile(const QString &name);
     Q_INVOKABLE void renameProfile(const QString &profile, const QString &displayName);
     Q_INVOKABLE void removeProfile(const QString &profile);
@@ -410,7 +430,7 @@ public:
     // Fetches the full-size picture. A reader asking for it skips the
     // cooldown kept for rows scrolling into view. True while a fetch is on
     // its way; chatAvatarFetched reports how it ended.
-    Q_INVOKABLE bool refreshChatAvatar(const QString &jid, bool userAsked = false);
+    Q_INVOKABLE bool refreshChatAvatar(const QString &jid, bool userAsked = false, const QString &profile = {});
     Q_INVOKABLE void fetchStatusAvatar(const QString &jid);
     Q_INVOKABLE void ensureStatusMedia(const QString &messageId);
     Q_INVOKABLE void refreshCalls();
@@ -471,6 +491,9 @@ signals:
     void profilesChanged();
     void profileDisplayNamesChanged();
     void profileUnreadCountsChanged();
+    void unifiedInboxChanged();
+    void unifiedProfilesChanged();
+    void unreadChatsChanged();
     void searchResultsChanged();
     void dateLookupChanged();
     void mediaBatchChanged();
@@ -488,7 +511,7 @@ signals:
     void clipboardChanged();
     void composerLinkPreviewChanged();
     void noticeOccurred(const QString &message);
-    void notificationRequested(const QString &chatJid, const QString &title, const QString &body);
+    void notificationRequested(const QString &profile, const QString &chatJid, const QString &title, const QString &body);
     void bugReportEnvironmentChanged();
     void updateStatusChanged();
     void checkingForUpdatesChanged();
@@ -539,6 +562,12 @@ private:
     void connectSocket();
     void sendRequest(const QString &method, const QJsonObject &params, Callback callback = {},
                      OnFailure onFailure = OnFailure::Report);
+    // For work that must finish even if another account is opened meanwhile,
+    // which cuts the main connection.
+    void sendDurableRequest(const QString &method, const QJsonObject &params, Callback callback);
+    // Sends the request to an account other than the open one. False when it
+    // belongs to the open account, whose own path does more with the answer.
+    bool requestElsewhere(const QString &profile, const QString &method, const QJsonObject &params);
     void processLine(const QByteArray &line);
     void processEvent(const QString &name, const QJsonValue &data);
     bool clearChatPresence();
@@ -563,7 +592,12 @@ private:
     // one is not left waiting for ever, and forgets the media queue's places.
     void abandonPendingRequests(const QString &reason, bool announce);
     void syncChatListModel();
+    bool passesChatListFilter(const QVariantMap &chat) const;
+    void watchUnifiedChats();
+    void requestNotification(const QString &profile, const QJsonObject &notification);
+    void syncUnifiedChats();
     void runSidebarSearch(const QString &query);
+    void runUnifiedSearch(const QString &query);
     void applyChatAvatar(const QString &jid, const QString &path, bool confirmedRemoval = false);
     void runGroupAction(const QString &jid, const QString &method, const QString &action, QJsonObject params);
     bool copyImageFile(const QString &path);
@@ -725,8 +759,16 @@ private:
     void leaveRetiredProfile();
     QString anotherLiveProfile(const QString &leaving) const;
     QHash<QString, ProfileMonitor *> m_profileMonitors;
+    bool m_unifiedInbox = false;
+    // Remembered as exceptions, so an account added later is included.
+    QStringList m_unifiedExcluded;
+    bool m_watchUnreadChats = false;
+    ChatListModel m_unifiedChatList;
+    // Search hits by method and then by account, as each one answers.
+    QHash<QString, QHash<QString, QVariantList>> m_unifiedHits;
     bool m_shuttingDown = false;
     QString m_initialChat;
+    QString m_initialChatTitle;
     bool m_loadingOlder = false;
     bool m_hasMore = false;
     qint64 m_nextBefore = 0;
@@ -745,6 +787,9 @@ private:
     QSet<QString> m_requestedStatusAvatars;
     QSet<QString> m_pendingChatAvatars;
     QHash<QString, qint64> m_chatAvatarRequestedAt;
+    // Model refreshes can recreate every visible delegate. Keep visibility-
+    // driven refreshes cheap while still revisiting avatars during a session.
+    static constexpr qint64 chatAvatarCooldownMs = 30 * 1000;
     QSet<QString> m_requestedStatusMedia;
     QHash<QString, qint64> m_statusMediaRetryAt;
     // How many conversations one sidebar page holds, and where that listing

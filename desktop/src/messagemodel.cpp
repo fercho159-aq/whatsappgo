@@ -86,16 +86,18 @@ QHash<int, QByteArray> ChatListModel::roleNames() const
 void ChatListModel::sync(const QVariantList &chats)
 {
     const int previousCount = count();
-    const auto jidFor = [](const QVariant &entry) {
-        return entry.toMap().value(QStringLiteral("jid")).toString();
+    // The unified inbox can hold one contact twice, once per account.
+    const auto keyFor = [](const QVariantMap &chat) {
+        const auto jid = chat.value(QStringLiteral("jid")).toString();
+        return jid.isEmpty() ? jid : chat.value(QStringLiteral("account_profile")).toString() + QLatin1Char('\n') + jid;
     };
 
     for (int targetRow = 0; targetRow < chats.size(); ++targetRow) {
         const auto target = chats.at(targetRow).toMap();
-        const auto targetJid = target.value(QStringLiteral("jid")).toString();
+        const auto targetKey = keyFor(target);
         int existingRow = -1;
         for (int candidate = targetRow; candidate < m_chats.size(); ++candidate) {
-            if (!targetJid.isEmpty() && jidFor(m_chats.at(candidate)) == targetJid) {
+            if (!targetKey.isEmpty() && keyFor(m_chats.at(candidate).toMap()) == targetKey) {
                 existingRow = candidate;
                 break;
             }

@@ -508,16 +508,11 @@ func (c *Client) DownloadMedia(ctx context.Context, chatJID, messageID string) (
 	return c.fetchStoredMedia(ctx, chatJID, messageID, true, true)
 }
 
-// collectStoredMedia fetches an attachment for the background sweep. It asks
-// the phone only when askPhone says so.
-//
-// The sweep walks the whole history and begins again once it reaches the end,
-// so an attachment WhatsApp no longer serves is reached on every pass. Asking
-// the phone for each of those came to thousands of requests a day: 7717 in one
-// eight-hour log, 1716 of them for a single conversation. So the sweep decides
-// per attachment, and asks for each at most once ever (collectMedia).
-func (c *Client) collectStoredMedia(ctx context.Context, chatJID, messageID string, askPhone bool) (model.Message, error) {
-	return c.fetchStoredMedia(ctx, chatJID, messageID, false, askPhone)
+// collectStoredMedia fetches an attachment for the background sweep. It never
+// asks the phone, which can notify its owner of every request: the reader gets
+// an attachment WhatsApp no longer serves by opening it (DownloadMedia).
+func (c *Client) collectStoredMedia(ctx context.Context, chatJID, messageID string) (model.Message, error) {
+	return c.fetchStoredMedia(ctx, chatJID, messageID, false, false)
 }
 
 // fetchStoredMedia brings one attachment onto this computer. askPhone allows a

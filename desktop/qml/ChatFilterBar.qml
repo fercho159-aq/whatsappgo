@@ -7,6 +7,8 @@ Item {
     signal newListRequested()
     property string selectedFilter: "all"
     property int unreadCount: 0
+    // Lists belong to one account; over several, the same id means different ones.
+    property bool showLists: true
     signal filterSelected(string filter)
 
     implicitHeight: 42
@@ -73,7 +75,7 @@ Item {
                 ChatFilterChip {
                     required property var modelData
                     readonly property string filterKey: "label:" + String(modelData.id)
-                    visible: root.width >= 440
+                    visible: root.showLists && root.width >= 440
                     text: modelData.name || modelData.id
                     selected: root.selectedFilter === filterKey
                     onClicked: root.selectFilter(filterKey)
@@ -88,6 +90,7 @@ Item {
                 // do not. Showing "+" while chips are hidden would describe the
                 // wrong action.
                 readonly property bool collapsed: root.width < 440
+                visible: collapsed || root.showLists
                 iconSource: Qt.resolvedUrl(collapsed ? "icons/chevron-right.svg" : "icons/plus.svg")
                 iconSize: collapsed ? 14 : 16
                 rotation: collapsed ? 90 : 0

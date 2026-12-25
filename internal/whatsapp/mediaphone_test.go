@@ -100,10 +100,9 @@ func TestACopyTheMessagesKeyDoesNotOpenIsRefused(t *testing.T) {
 	}
 }
 
-// The sweep used to ask the phone for everything on every pass: 7717
-// requests in eight hours. It now asks only for photos and stickers, each
-// once ever, whatever the phone answered.
-func TestTheSweepAsksThePhoneOnceForAPhotoAndNeverForAVoiceNote(t *testing.T) {
+// The sweep used to ask the phone for old photos, one every few seconds, and
+// the phone notified its owner. Only opening an attachment asks now.
+func TestTheSweepNeverAsksThePhoneButOpeningAPhotoDoes(t *testing.T) {
 	expired := sha256.Sum256([]byte("an upload that has expired"))
 	photo := model.Message{ID: "old-photo", ChatJID: "marta@lid", SenderJID: "marta@lid", Timestamp: 2, Kind: "image", MediaMIME: "image/jpeg", Status: "received"}
 	st, ctx := storedMessage(t, photo, &waE2E.Message{ImageMessage: &waE2E.ImageMessage{
@@ -137,10 +136,11 @@ func TestTheSweepAsksThePhoneOnceForAPhotoAndNeverForAVoiceNote(t *testing.T) {
 	c.collectMedia(ctx)
 	c.collectMedia(ctx)
 
-	if asked["old-photo"] != 1 {
-		t.Fatalf("the photo was asked for %d times over two passes, want 1", asked["old-photo"])
+	if len(asked) != 0 {
+		t.Fatalf("the sweep asked the phone: %v", asked)
 	}
-	if asked["old-voice"] != 0 {
-		t.Fatalf("the voice note was asked for %d times, want 0", asked["old-voice"])
+	_, _ = c.DownloadMedia(ctx, photo.ChatJID, photo.ID)
+	if asked["old-photo"] != 1 {
+		t.Fatalf("opening the photo asked the phone %d times, want 1", asked["old-photo"])
 	}
 }

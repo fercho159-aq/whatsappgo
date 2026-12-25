@@ -154,7 +154,8 @@ on Windows or macOS is covered there too: the steps below are for Linux.
 ## Features
 
 - QR and phone-code account linking
-- multiple isolated account profiles with top-level account tabs
+- multiple isolated account profiles with top-level account tabs, and a unified
+  inbox over the ones you choose
 - text and media messages, voice notes, documents, replies, reactions, edits,
   delete-for-everyone, receipts, and typing indicators
 - write a message now and send it later: pick a moment, see what a conversation

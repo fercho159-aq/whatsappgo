@@ -15,8 +15,14 @@ Item {
     property var contactHits: []
     property var messageHits: []
 
-    signal chatChosen(string jid, string title)
-    signal messageChosen(string chatJid, string chatTitle, string messageId)
+    // The profile is the account a hit belongs to, empty for the open one.
+    signal chatChosen(string jid, string title, string profile)
+    signal messageChosen(string chatJid, string chatTitle, string messageId, string profile)
+
+    function accountLabel(item) {
+        const profile = String(item.account_profile || "")
+        return profile === "" ? "" : String(backend.profileDisplayNames[profile] || profile)
+    }
 
     readonly property int resultCount: (chatHits ? chatHits.length : 0)
         + (contactHits ? contactHits.length : 0)
@@ -108,10 +114,11 @@ Item {
         ChatListDelegate {
             property var entry: ({})
             modelData: entry.item || ({})
-            current: backend.selectedChat.jid === (entry.item ? entry.item.jid : "")
+            current: !otherAccount && backend.selectedChat.jid === (entry.item ? entry.item.jid : "")
+            accountLabel: root.accountLabel(modelData)
             highlightQuery: root.query
-            onChosen: (jid, title) => root.chatChosen(jid, title)
-            onAvatarRequested: jid => backend.refreshChatAvatar(jid)
+            onChosen: (jid, title) => root.chatChosen(jid, title, ownerProfile)
+            onAvatarRequested: jid => backend.refreshChatAvatar(jid, false, ownerProfile)
         }
     }
 
@@ -130,7 +137,7 @@ Item {
             rightPadding: 12
             hoverEnabled: true
             Accessible.name: qsTr("Start a chat with %1").arg(contactName)
-            onClicked: root.chatChosen(String(item.jid || ""), contactName)
+            onClicked: root.chatChosen(String(item.jid || ""), contactName, String(item.account_profile || ""))
             background: Rectangle {
                 radius: 8
                 color: contactRow.hovered ? Theme.hoverRow : "transparent"
@@ -154,6 +161,15 @@ Item {
                     elide: Text.ElideRight
                     maximumLineCount: 1
                 }
+                Label {
+                    visible: text !== ""
+                    Layout.maximumWidth: 110
+                    text: root.accountLabel(contactRow.item)
+                    textFormat: Text.PlainText
+                    color: Theme.textMuted
+                    font.pixelSize: 11
+                    elide: Text.ElideRight
+                }
             }
             HoverHandler { cursorShape: Qt.PointingHandCursor }
         }
@@ -174,7 +190,8 @@ Item {
             rightPadding: 12
             hoverEnabled: true
             Accessible.name: qsTr("%1: %2").arg(chatLabel).arg(MessageSummary.body(item))
-            onClicked: root.messageChosen(String(item.chat_jid || ""), chatLabel, String(item.id || ""))
+            onClicked: root.messageChosen(String(item.chat_jid || ""), chatLabel, String(item.id || ""),
+                                          String(item.account_profile || ""))
             background: Rectangle {
                 radius: 8
                 color: messageRow.hovered ? Theme.hoverRow : "transparent"
@@ -193,6 +210,15 @@ Item {
                         font.pixelSize: 15
                         elide: Text.ElideRight
                         maximumLineCount: 1
+                    }
+                    Label {
+                        visible: text !== ""
+                        Layout.maximumWidth: 110
+                        text: root.accountLabel(messageRow.item)
+                        textFormat: Text.PlainText
+                        color: Theme.textMuted
+                        font.pixelSize: 11
+                        elide: Text.ElideRight
                     }
                     Label {
                         text: RowTime.label(item.timestamp)

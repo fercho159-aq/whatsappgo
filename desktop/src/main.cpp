@@ -1,6 +1,10 @@
 #include "rpcclient.h"
 #include "desktopentry.h"
 #include "traybehavior.h"
+#include "traymenu.h"
+#ifdef Q_OS_MACOS
+#include "macnotifier.h"
+#endif
 #include "lucideprovider.h"
 #include "uninstall.h"
 #include "stickeranimation.h"
@@ -36,6 +40,8 @@
 #include <QKeyEvent>
 #include <QIcon>
 #include <QLibraryInfo>
+#include <QLocale>
+#include <QTranslator>
 #include <QDataStream>
 #include <QDirIterator>
 #include <QFile>
@@ -60,6 +66,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <functional>
+#include <memory>
 #include <vector>
 
 #ifdef Q_OS_UNIX
@@ -448,6 +455,8 @@ int main(int argc, char *argv[])
     parser.addOption(searchResultsTestOption);
     QCommandLineOption archivedListTestOption(QStringLiteral("archived-list-test"), QStringLiteral("Verify the chat list moves a fixed step per wheel notch, and the archive shows only archived chats after it was scrolled"));
     parser.addOption(archivedListTestOption);
+    QCommandLineOption unifiedInboxTestOption(QStringLiteral("unified-inbox-test"), QStringLiteral("Verify the account tabs, and that the unified inbox opens each chat in its own account"));
+    parser.addOption(unifiedInboxTestOption);
     QCommandLineOption videoDownloadTestOption(QStringLiteral("video-download-test"), QStringLiteral("Verify the video viewer's Download button saves the video"));
     parser.addOption(videoDownloadTestOption);
     QCommandLineOption bugReportTestOption(QStringLiteral("bug-report-test"), QStringLiteral("Verify report-a-problem actions open GitHub issues directly"));
@@ -712,6 +721,7 @@ int main(int argc, char *argv[])
     const bool chatRowMenuTest = parser.isSet(chatRowMenuTestOption);
     const bool searchResultsTest = parser.isSet(searchResultsTestOption);
     const bool archivedListTest = parser.isSet(archivedListTestOption);
+    const bool unifiedInboxTest = parser.isSet(unifiedInboxTestOption);
     const bool videoDownloadTest = parser.isSet(videoDownloadTestOption);
     const bool bugReportTest = parser.isSet(bugReportTestOption);
     const bool updateSettingsTest = parser.isSet(updateSettingsTestOption);
@@ -739,13 +749,24 @@ int main(int argc, char *argv[])
     const auto screenshotConversationSearch = parser.value(conversationSearchOption);
     const auto screenshotChat = parser.value(screenshotChatOption);
     const bool automatedRun = smokeTest || searchNavigationTest || messageInteractionTest || messageHistoryTest || promptChoicesTest || scheduleSendTest || clipboardImageTest
-        || layoutRegressionTest || mediaPreviewTest || chatFilterTest || chatRowMenuTest || searchResultsTest || archivedListTest || videoDownloadTest || profileRemovalTest
+        || layoutRegressionTest || mediaPreviewTest || chatFilterTest || chatRowMenuTest || searchResultsTest || archivedListTest || unifiedInboxTest || videoDownloadTest || profileRemovalTest
         || backendLifecycleTest || resizeRenderingTest || channelRowTest
         || messageLayoutTest || messageScrollTest || desktopIntegrationTest || contactInfoTest || statusStoriesTest
         || channelPostsTest || voiceSeekTest || stickerAnimationTest
         || presenceDisplayTest || bundledFontTest || fileDropTest || bugReportTest || updateSettingsTest
         || styleDetectionTest || fileUrlTest || menuPlacementTest || composerDraftTest
         || !screenshotPath.isEmpty();
+
+    // Follow the system language; English is the source text, so no match keeps it.
+    // The tests compare that text, whatever the computer running them speaks.
+    static QTranslator qtTranslator, appTranslator;
+    if (!automatedRun || !screenshotPath.isEmpty()) {
+        if (qtTranslator.load(QLocale(), QStringLiteral("qtbase"), QStringLiteral("_"),
+                              QLibraryInfo::path(QLibraryInfo::TranslationsPath)))
+            QCoreApplication::installTranslator(&qtTranslator);
+        if (appTranslator.load(QLocale(), QStringLiteral("whatsappgo"), QStringLiteral("_"), QStringLiteral(":/i18n")))
+            QCoreApplication::installTranslator(&appTranslator);
+    }
 
     // Automated runs keep the per-account monitors off, because each one opens
     // a socket and can start a daemon. An explicit setting wins, so the paths
@@ -763,6 +784,17 @@ int main(int argc, char *argv[])
         // into a temporary directory to run.
         const auto appImage = qEnvironmentVariable("APPIMAGE");
         installDesktopEntry(appImage.isEmpty() ? QCoreApplication::applicationFilePath() : appImage);
+    }
+
+    // Two linked accounts, both written to by Maria, and a third that is not
+    // linked and is the one the window was left on.
+    if (unifiedInboxTest) {
+        QSettings settings;
+        settings.setValue(QStringLiteral("accounts/profiles"),
+                          QStringList{QStringLiteral("default"), QStringLiteral("work"), QStringLiteral("new")});
+        settings.setValue(QStringLiteral("accounts/current"), QStringLiteral("new"));
+        settings.setValue(QStringLiteral("accounts/unified"), true);
+        settings.remove(QStringLiteral("accounts/unifiedExcluded"));
     }
 
     auto initialProfile = parser.value(profileOption);
@@ -812,6 +844,7 @@ int main(int argc, char *argv[])
     // carries nothing, so the chat has to be remembered between showing the
     // message and the click that follows it.
     QString lastNotifiedChat;
+    QString lastNotifiedProfile;
     bool trayAvailable = !automatedRun && QSystemTrayIcon::isSystemTrayAvailable();
     if (!automatedRun)
         app.setQuitOnLastWindowClosed(!TrayBehavior::shouldKeepRunning(trayAvailable));
@@ -972,6 +1005,57 @@ int main(int argc, char *argv[])
         });
     }
 
+    std::vector<std::unique_ptr<QLocalServer>> accountStubs;
+    for (const auto &account : unifiedInboxTest
+             ? QStringList{QStringLiteral("default"), QStringLiteral("work"), QStringLiteral("new")} : QStringList{}) {
+        const auto path = RpcClient::socketPathForProfile(account);
+#ifndef Q_OS_WIN
+        QDir().mkpath(QFileInfo(path).absolutePath());
+#endif
+        QLocalServer::removeServer(path);
+        auto *server = accountStubs.emplace_back(std::make_unique<QLocalServer>()).get();
+        if (!server->listen(path))
+            return WHATSAPPGO_TEST_FAILURE();
+        QObject::connect(server, &QLocalServer::newConnection, server, [server, account] {
+            auto *socket = server->nextPendingConnection();
+            QObject::connect(socket, &QLocalSocket::readyRead, socket, [socket, account] {
+                while (socket->canReadLine()) {
+                    const auto request = QJsonDocument::fromJson(socket->readLine()).object();
+                    const auto method = request.value(QStringLiteral("method")).toString();
+                    const auto params = request.value(QStringLiteral("params")).toObject();
+                    const bool linked = account != QStringLiteral("new");
+                    const auto maria = QStringLiteral("maria@s.whatsapp.net");
+                    QJsonValue result = QJsonObject{};
+                    if (method == QStringLiteral("status.get")) {
+                        result = QJsonObject{{QStringLiteral("logged_in"), linked}, {QStringLiteral("connected"), linked},
+                                             {QStringLiteral("state"), linked ? QStringLiteral("connected") : QStringLiteral("unpaired")}};
+                    } else if (method == QStringLiteral("chats.list")) {
+                        QJsonArray chats;
+                        if (linked && !params.value(QStringLiteral("archived")).toBool()) {
+                            chats.append(QJsonObject{{QStringLiteral("jid"), maria}, {QStringLiteral("title"), QStringLiteral("Maria")},
+                                                     {QStringLiteral("unread_count"), account == QStringLiteral("work") ? 3 : 2},
+                                                     {QStringLiteral("last_message_at"), account == QStringLiteral("work") ? 4000 : 5000}});
+                        }
+                        result = chats;
+                    } else if (method == QStringLiteral("messages.list")) {
+                        QJsonArray messages;
+                        for (int row = 0; row < 3; ++row) {
+                            messages.append(QJsonObject{{QStringLiteral("id"), QStringLiteral("%1-%2").arg(account).arg(row)},
+                                                        {QStringLiteral("chat_jid"), maria}, {QStringLiteral("sender_jid"), maria},
+                                                        {QStringLiteral("kind"), QStringLiteral("text")}, {QStringLiteral("body"), account},
+                                                        {QStringLiteral("timestamp"), 1000 + row}});
+                        }
+                        result = QJsonObject{{QStringLiteral("messages"), messages}, {QStringLiteral("has_more"), false}};
+                    }
+                    socket->write(QJsonDocument(QJsonObject{{QStringLiteral("version"), 1},
+                                                            {QStringLiteral("id"), request.value(QStringLiteral("id"))},
+                                                            {QStringLiteral("result"), result}})
+                                      .toJson(QJsonDocument::Compact) + '\n');
+                }
+            });
+        });
+    }
+
     RpcClient backend(initialProfile, parser.value(chatOption));
     // Destroyed immediately after the engine, which is the only moment the rows
     // the chat list leaves behind can be got rid of safely.
@@ -1038,14 +1122,14 @@ int main(int argc, char *argv[])
     if (!automatedRun) {
         trayMenu = std::make_unique<QMenu>();
         trayMenu->setObjectName(QStringLiteral("whatsappgoTrayMenu"));
-        auto *trayStatusAction = trayMenu->addAction(QStringLiteral("Connecting…"));
+        auto *trayStatusAction = trayMenu->addAction(QCoreApplication::translate("TrayMenu", "Connecting…"));
         trayStatusAction->setObjectName(QStringLiteral("trayStatusAction"));
         trayStatusAction->setEnabled(false);
         trayMenu->addSeparator();
-        auto *trayToggleAction = trayMenu->addAction(QStringLiteral("Hide WhatsAppGo"));
+        auto *trayToggleAction = trayMenu->addAction(QCoreApplication::translate("TrayMenu", "Hide WhatsAppGo"));
         trayToggleAction->setObjectName(QStringLiteral("trayToggleAction"));
         trayMenu->addSeparator();
-        auto *trayQuitAction = trayMenu->addAction(QStringLiteral("Quit WhatsAppGo"));
+        auto *trayQuitAction = trayMenu->addAction(QCoreApplication::translate("TrayMenu", "Quit WhatsAppGo"));
         trayQuitAction->setObjectName(QStringLiteral("trayQuitAction"));
 
         const auto activateWindow = [applicationWindow] {
@@ -1058,8 +1142,8 @@ int main(int argc, char *argv[])
         const auto updateToggleAction = [applicationWindow, trayToggleAction] {
             trayToggleAction->setText(applicationWindow != nullptr
                                               && TrayBehavior::isOnScreen(applicationWindow->visibility())
-                                          ? QStringLiteral("Hide WhatsAppGo")
-                                          : QStringLiteral("Open WhatsAppGo"));
+                                          ? QCoreApplication::translate("TrayMenu", "Hide WhatsAppGo")
+                                          : QCoreApplication::translate("TrayMenu", "Open WhatsAppGo"));
         };
         QObject::connect(trayToggleAction, &QAction::triggered, &app, [applicationWindow, activateWindow, updateToggleAction] {
             if (applicationWindow == nullptr)
@@ -1074,19 +1158,39 @@ int main(int argc, char *argv[])
         const auto updateTrayStatus = [&backend, &trayIcon, trayStatusAction] {
             const auto status = backend.status();
             const bool connected = status.value(QStringLiteral("connected")).toBool();
-            const auto label = connected ? QStringLiteral("Connected") : QStringLiteral("Disconnected");
+            const auto label = connected ? QCoreApplication::translate("TrayMenu", "Connected") : QCoreApplication::translate("TrayMenu", "Disconnected");
             trayStatusAction->setText(label);
             if (trayIcon)
                 trayIcon->setToolTip(QStringLiteral("WhatsAppGo — %1").arg(label));
         };
+        auto *trayEntries = new TrayMenu(trayMenu.get(), trayToggleAction, &backend, applicationWindow, activateWindow);
+        const auto openNotified = [&backend, applicationWindow, activateWindow](const QString &profile, const QString &chatJid) {
+            activateWindow();
+            if (applicationWindow == nullptr || chatJid.isEmpty())
+                return;
+            QMetaObject::invokeMethod(applicationWindow, "showSection",
+                                      Q_ARG(QVariant, QVariant(QStringLiteral("chats"))));
+            backend.openChatIn(profile, chatJid, chatJid);
+        };
+#ifdef Q_OS_MACOS
+        auto *notifier = new MacNotifier(trayMenu.get());
+        QObject::connect(notifier, &MacNotifier::clicked, &app, openNotified);
+        QObject::connect(&backend, &RpcClient::notificationRequested, notifier,
+                         [notifier, trayEntries](const QString &profile, const QString &chatJid, const QString &title, const QString &body) {
+                             if (!trayEntries->notificationsMuted())
+                                 notifier->show(profile, chatJid, title, body);
+                         });
+#endif
         // Everything that talks to the icon has the icon as its context, so
         // replacing the icon takes its connections with it.
-        const auto makeTrayIcon = [&trayIcon, &backend, &app, &lastNotifiedChat, applicationIcon,
-                                   menu = trayMenu.get(), activateWindow, updateTrayStatus] {
+        const auto makeTrayIcon = [&, menu = trayMenu.get(), trayEntries, activateWindow, openNotified, updateTrayStatus] {
             trayIcon = std::make_unique<QSystemTrayIcon>(applicationIcon);
             auto *icon = trayIcon.get();
             icon->setObjectName(QStringLiteral("whatsappgoTrayIcon"));
             icon->setContextMenu(menu);
+#ifndef Q_OS_MACOS
+            // On macOS opening the menu reports itself as this same click, and
+            // the window jumped forward every time the menu was looked at.
             QObject::connect(icon, &QSystemTrayIcon::activated, icon,
                              [activateWindow](QSystemTrayIcon::ActivationReason reason) {
                                  if (reason == QSystemTrayIcon::Trigger || reason == QSystemTrayIcon::DoubleClick)
@@ -1095,20 +1199,21 @@ int main(int argc, char *argv[])
             // Where the daemon has no notification service of its own - Windows
             // and macOS both route notifications through the foreground
             // application - it forwards the message and the tray icon presents
-            // it. The daemon marks the ones it already showed, so this never
-            // fires twice.
+            // it, or MacNotifier on macOS. The daemon marks the ones it already
+            // showed, so this never fires twice.
             QObject::connect(&backend, &RpcClient::notificationRequested, icon,
-                             [icon, applicationIcon, &lastNotifiedChat](const QString &chatJid, const QString &title, const QString &body) {
+                             [icon, applicationIcon, trayEntries, &lastNotifiedChat, &lastNotifiedProfile](const QString &profile, const QString &chatJid, const QString &title, const QString &body) {
+                                 if (trayEntries->notificationsMuted())
+                                     return;
                                  lastNotifiedChat = chatJid;
+                                 lastNotifiedProfile = profile;
                                  icon->showMessage(title, body, applicationIcon, 8000);
                              });
             QObject::connect(icon, &QSystemTrayIcon::messageClicked, icon,
-                             [&backend, activateWindow, &lastNotifiedChat] {
-                                 const auto chatJid = lastNotifiedChat;
-                                 activateWindow();
-                                 if (!chatJid.isEmpty())
-                                     backend.openChat(chatJid, chatJid);
+                             [openNotified, &lastNotifiedChat, &lastNotifiedProfile] {
+                                 openNotified(lastNotifiedProfile, lastNotifiedChat);
                              });
+#endif
             QObject::connect(&backend, &RpcClient::statusChanged, icon, updateTrayStatus);
             QObject::connect(&backend, &RpcClient::daemonConnectedChanged, icon, updateTrayStatus);
             QObject::connect(&app, &QCoreApplication::aboutToQuit, icon, &QSystemTrayIcon::hide);
@@ -5154,7 +5259,8 @@ QtObject {
         QMetaObject::invokeMethod(mainRoot, "jumpToMessageInChat",
             Q_ARG(QVariant, QVariant(QStringLiteral("tail-send@lid"))),
             Q_ARG(QVariant, QVariant(QStringLiteral("Tail send"))),
-            Q_ARG(QVariant, QVariant(QStringLiteral("scroll-50"))));
+            Q_ARG(QVariant, QVariant(QStringLiteral("scroll-50"))),
+            Q_ARG(QVariant, QVariant(QString())));
         settle();
         settle();
         require(mainRoot->property("highlightedMessageId").toString() == QStringLiteral("scroll-50")
@@ -6420,6 +6526,157 @@ QtObject {
         }
         return passed ? EXIT_SUCCESS : WHATSAPPGO_TEST_FAILURE();
     }
+    if (unifiedInboxTest) {
+        auto *mainRoot = engine.rootObjects().isEmpty() ? nullptr : engine.rootObjects().constFirst();
+        auto *mainWindow = qobject_cast<QQuickWindow *>(mainRoot);
+        auto *chatList = mainRoot ? mainRoot->findChild<QQuickItem *>(QStringLiteral("chatList")) : nullptr;
+        auto *linking = mainRoot ? mainRoot->findChild<QQuickItem *>(QStringLiteral("pairingAccountSwitcher")) : nullptr;
+        auto *composer = mainRoot ? mainRoot->findChild<QObject *>(QStringLiteral("messageComposer")) : nullptr;
+        if (mainWindow == nullptr || chatList == nullptr || linking == nullptr || composer == nullptr)
+            return WHATSAPPGO_TEST_FAILURE();
+        mainWindow->show();
+        bool passed = true;
+        const auto require = [&passed](bool condition, const QString &description) {
+            if (!condition) {
+                passed = false;
+                qInfo().noquote() << QStringLiteral("FAIL: ") + description;
+            }
+        };
+        const auto waitFor = [](const std::function<bool()> &done) {
+            QElapsedTimer waited;
+            waited.start();
+            while (!done() && waited.elapsed() < 5000)
+                QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
+            return done();
+        };
+        const std::function<QQuickItem *(QQuickItem *, const QString &)> find =
+            [&find](QQuickItem *from, const QString &name) -> QQuickItem * {
+            if (from->objectName() == name)
+                return from;
+            for (auto *child : from->childItems()) {
+                if (auto *match = find(child, name))
+                    return match;
+            }
+            return nullptr;
+        };
+        const auto clickTab = [&](const QString &name) {
+            auto *tab = find(mainWindow->contentItem(), name);
+            return tab != nullptr && tab->isVisible() && QMetaObject::invokeMethod(tab, "click");
+        };
+        const auto row = [chatList](int index) {
+            QQuickItem *item = nullptr;
+            QMetaObject::invokeMethod(chatList, "forceLayout");
+            QMetaObject::invokeMethod(chatList, "itemAtIndex", Q_RETURN_ARG(QQuickItem *, item), Q_ARG(int, index));
+            return item;
+        };
+        const auto openIn = [&backend](const QString &account) {
+            return backend.profile() == account && backend.loggedIn()
+                && backend.messageList()->byId(account + QStringLiteral("-0")).size() > 0;
+        };
+
+        require(waitFor([&] { return chatList->property("count").toInt() == 2 && !backend.status().isEmpty(); })
+                    && chatList->isVisible() && !linking->isVisible(),
+                QStringLiteral("an open account that is not linked hid the unified inbox"));
+        require(clickTab(QStringLiteral("accountTab_new")) && waitFor([&] { return linking->isVisible(); })
+                    && !backend.unifiedInbox(),
+                QStringLiteral("the tab of an account that is not linked did not offer to link it"));
+        require(clickTab(QStringLiteral("unifiedInboxTab")) && waitFor([&] { return chatList->isVisible(); })
+                    && !linking->isVisible() && chatList->property("count").toInt() == 2,
+                QStringLiteral("the linking page did not give way to the unified inbox"));
+
+        auto *work = row(1);
+        require(work != nullptr && work->property("accountLabel").toString() == QStringLiteral("work"),
+                QStringLiteral("a row does not name its account"));
+        if (work != nullptr)
+            QMetaObject::invokeMethod(work, "click");
+        require(chatList->isVisible(), QStringLiteral("opening a chat of another account blanked the window"));
+        require(waitFor([&] { return openIn(QStringLiteral("work")); }) && backend.unifiedInbox(),
+                QStringLiteral("the row did not open its chat in its own account"));
+        require(row(1) && row(1)->property("current").toBool() && row(0) && !row(0)->property("current").toBool(),
+                QStringLiteral("the open chat is marked on the wrong account's row"));
+
+        composer->setProperty("text", QStringLiteral("For work"));
+        if (row(0) != nullptr)
+            QMetaObject::invokeMethod(row(0), "click");
+        require(waitFor([&] { return openIn(QStringLiteral("default")); }) && composer->property("text").toString().isEmpty(),
+                QStringLiteral("a draft followed the reader into the same contact's chat in another account"));
+        require(row(1) && row(1)->property("draftText").toString() == QStringLiteral("For work")
+                    && row(0) && row(0)->property("draftText").toString().isEmpty(),
+                QStringLiteral("the draft is not shown on the row it was written in"));
+
+        QMetaObject::invokeMethod(mainRoot, "jumpToMessageInChat",
+            Q_ARG(QVariant, QVariant(QStringLiteral("maria@s.whatsapp.net"))), Q_ARG(QVariant, QVariant(QStringLiteral("Maria"))),
+            Q_ARG(QVariant, QVariant(QStringLiteral("work-1"))), Q_ARG(QVariant, QVariant(QStringLiteral("work"))));
+        require(waitFor([&] { return mainRoot->property("highlightedMessageId").toString() == QStringLiteral("work-1"); })
+                    && backend.profile() == QStringLiteral("work")
+                    && composer->property("text").toString() == QStringLiteral("For work"),
+                QStringLiteral("a message found in another account was not reached"));
+
+        QMetaObject::invokeMethod(mainRoot, "openNewChat");
+        auto *from = mainRoot->findChild<QObject *>(QStringLiteral("newChatAccountMenu"));
+        require(from && from->property("visible").toBool() && !mainRoot->property("newChatOpen").toBool(),
+                QStringLiteral("a new chat did not ask which account it is from"));
+        if (from != nullptr)
+            QMetaObject::invokeMethod(from, "close");
+
+        require(clickTab(QStringLiteral("accountTab_default")) && !backend.unifiedInbox()
+                    && waitFor([&] { return backend.loggedIn() && chatList->property("count").toInt() == 1; })
+                    && row(0) && row(0)->property("accountLabel").toString().isEmpty(),
+                QStringLiteral("an account's own tab did not show that account alone"));
+
+        QMenu menu;
+        auto *last = menu.addAction(QStringLiteral("last"));
+        int activations = 0;
+        TrayMenu tray(&menu, last, &backend, mainRoot, [&activations] { ++activations; });
+        const auto entry = [&menu](const QString &text) -> QAction * {
+            for (auto *action : menu.actions()) {
+                if (action->text() == text)
+                    return action;
+            }
+            return nullptr;
+        };
+        const auto mariaAtWork = QStringLiteral("Maria — work (3)");
+        require(waitFor([&] { return entry(mariaAtWork) != nullptr; })
+                    && menu.actions().value(1)->text() == QStringLiteral("Maria — Main account (2)")
+                    && menu.actions().value(2)->text() == mariaAtWork && menu.actions().constLast() == last,
+                QStringLiteral("the tray does not list the unread chats of every account, newest first"));
+        require(entry(QStringLiteral("Main account")) && entry(QStringLiteral("Main account"))->isChecked()
+                    && entry(QStringLiteral("work")) && !entry(QStringLiteral("work"))->isChecked(),
+                QStringLiteral("the tray does not mark the open account"));
+        if (auto *chat = entry(mariaAtWork))
+            chat->trigger();
+        require(waitFor([&] { return openIn(QStringLiteral("work")); }) && activations > 0,
+                QStringLiteral("an unread chat in the tray did not open in its own account"));
+        if (auto *all = entry(QStringLiteral("All accounts")))
+            all->trigger();
+        require(backend.unifiedInbox() && waitFor([&] {
+                    auto *all = entry(QStringLiteral("All accounts"));
+                    return all != nullptr && all->isChecked();
+                }), QStringLiteral("the tray did not open the unified inbox"));
+        // An open menu keeps its rows where they are.
+        emit menu.aboutToShow();
+        auto *held = entry(QStringLiteral("work"));
+        if (held != nullptr)
+            held->trigger();
+        waitFor([&] { return !backend.unifiedInbox() && backend.loggedIn(); });
+        QElapsedTimer open;
+        open.start();
+        while (open.elapsed() < 500)
+            QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
+        require(held != nullptr && entry(QStringLiteral("work")) == held,
+                QStringLiteral("the tray menu was rebuilt while it was open"));
+        emit menu.aboutToHide();
+        require(waitFor([&] {
+                    auto *work = entry(QStringLiteral("work"));
+                    return work != nullptr && work != held && work->isChecked();
+                }), QStringLiteral("the tray menu was not brought up to date after it closed"));
+        if (auto *settings = entry(QStringLiteral("Settings")))
+            settings->trigger();
+        auto *settingsDialog = mainRoot->findChild<QObject *>(QStringLiteral("whatsappGoSettings"));
+        require(settingsDialog && settingsDialog->property("visible").toBool(),
+                QStringLiteral("the tray did not open the settings"));
+        return passed ? EXIT_SUCCESS : WHATSAPPGO_TEST_FAILURE();
+    }
     if (videoDownloadTest) {
         auto *mainRoot = engine.rootObjects().isEmpty() ? nullptr : engine.rootObjects().constFirst();
         auto *mainWindow = qobject_cast<QQuickWindow *>(mainRoot);
@@ -6868,6 +7125,9 @@ QtObject {
             QStringLiteral("navigationMediaButton"),
             QStringLiteral("mediaLibraryPane"),
             QStringLiteral("mediaLibraryList"),
+            QStringLiteral("accountTabs"),
+            QStringLiteral("unifiedInboxTab"),
+            QStringLiteral("accountTabAddButton"),
         };
         // Nothing has been switched away from in a fresh window, so the linking
         // screen's back arrow must stay hidden rather than offering a profile

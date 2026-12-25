@@ -72,17 +72,14 @@ func (c *Client) handleEvent(raw any) {
 			c.backfillCallLogs()
 			c.backfillChatSettings()
 			c.catchUpAppState()
-			go c.backfillReactions()
-			// Older messages and their attachments are collected side by
-			// side. Queueing the files behind the whole history would leave
-			// pictures missing for hours; both streams are slow enough on
-			// their own that running them together is still gentle.
+			// collectHistory and backfillReactions stay off here: the phone
+			// shows a "Finished syncing" notification for every page they ask
+			// for, every few seconds for hours. Scrolling up still asks.
 			ctx := c.baseCtx
 			if ctx == nil {
 				ctx = context.Background()
 			}
-			go c.collectMedia(ctx)
-			c.collectHistory(ctx)
+			c.collectMedia(ctx)
 		}()
 	case *waEvents.Disconnected:
 		c.setStatus(func(s *model.ConnectionStatus) { s.State = "disconnected"; s.Connected = false })

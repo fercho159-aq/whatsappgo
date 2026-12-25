@@ -45,6 +45,7 @@
 #include <QUrl>
 #include <QUuid>
 
+#include <algorithm>
 #include <utility>
 #include <memory>
 
@@ -291,6 +292,10 @@ RpcClient::RpcClient(const QString &initialProfile, const QString &initialChat, 
             m_profileDisplayNames.insert(profile, displayName);
     }
     settings.endGroup();
+    // The first account was never asked for a name, and its key reads as an
+    // internal word on a tab.
+    if (!m_profileDisplayNames.contains(QStringLiteral("default")))
+        m_profileDisplayNames.insert(QStringLiteral("default"), tr("Main account"));
     m_profile = settings.value(QStringLiteral("accounts/current"), QStringLiteral("default")).toString();
     if (!m_profiles.contains(m_profile)) {
         m_profile = QStringLiteral("default");
@@ -311,6 +316,8 @@ RpcClient::RpcClient(const QString &initialProfile, const QString &initialChat, 
         settings.setValue(QStringLiteral("accounts/profiles"), m_profiles);
         settings.setValue(QStringLiteral("accounts/current"), m_profile);
     }
+    m_unifiedExcluded = settings.value(QStringLiteral("accounts/unifiedExcluded")).toStringList();
+    m_unifiedInbox = m_profiles.size() > 1 && settings.value(QStringLiteral("accounts/unified")).toBool();
     m_reconnectTimer.setInterval(1500);
     m_reconnectTimer.setSingleShot(true);
     connect(&m_reconnectTimer, &QTimer::timeout, this, &RpcClient::connectSocket);
@@ -381,8 +388,7 @@ RpcClient::RpcClient(const QString &initialProfile, const QString &initialChat, 
         }
         if (!m_initialChat.isEmpty()) {
             const auto chat = m_initialChat;
-            m_initialChat.clear();
-            openChat(chat, chat);
+            openChat(chat, m_initialChatTitle.isEmpty() ? chat : m_initialChatTitle);
         }
     });
     connect(&m_socket, &QLocalSocket::disconnected, this, [this] {
@@ -641,6 +647,173 @@ void RpcClient::ensureProfileMonitor(const QString &profile)
         }
         m_profileUnreadCounts.insert(changedProfile, count);
         emit profileUnreadCountsChanged();
+    });
+    connect(monitor, &ProfileMonitor::notificationReceived, this, &RpcClient::requestNotification);
+    connect(monitor, &ProfileMonitor::chatsChanged, this, [this] {
+        emit unreadChatsChanged();
+        syncUnifiedChats();
+        if (m_unifiedInbox && !m_chatQuery.trimmed().isEmpty())
+            m_searchReplayTimer.start();
+    });
+    watchUnifiedChats();
+}
+
+QStringList RpcClient::unifiedProfiles() const
+{
+    QStringList included;
+    for (const auto &profile : m_profiles) {
+        if (!m_unifiedExcluded.contains(profile))
+            included.append(profile);
+    }
+    return included;
+}
+
+void RpcClient::setUnifiedInbox(bool unified)
+{
+    unified = unified && m_profiles.size() > 1;
+    if (m_unifiedInbox == unified)
+        return;
+    // Hits found in one account are not hits of all of them, or the reverse.
+    searchChats({});
+    m_unifiedInbox = unified;
+    QSettings().setValue(QStringLiteral("accounts/unified"), unified);
+    watchUnifiedChats();
+    syncUnifiedChats();
+    emit unifiedInboxChanged();
+}
+
+void RpcClient::setProfileUnified(const QString &profile, bool included)
+{
+    if (!m_profiles.contains(profile) || included != m_unifiedExcluded.contains(profile))
+        return;
+    // An inbox over no accounts at all would only look broken.
+    if (!included && unifiedProfiles().size() < 2)
+        return;
+    if (included)
+        m_unifiedExcluded.removeAll(profile);
+    else
+        m_unifiedExcluded.append(profile);
+    QSettings().setValue(QStringLiteral("accounts/unifiedExcluded"), m_unifiedExcluded);
+    watchUnifiedChats();
+    syncUnifiedChats();
+    emit unifiedProfilesChanged();
+}
+
+void RpcClient::watchUnifiedChats()
+{
+    for (auto it = m_profileMonitors.cbegin(); it != m_profileMonitors.cend(); ++it)
+        it.value()->watchChats(m_watchUnreadChats || (m_unifiedInbox && !m_unifiedExcluded.contains(it.key())));
+}
+
+void RpcClient::requestNotification(const QString &profile, const QJsonObject &notification)
+{
+    // Per-profile preferences were already applied by the backend.
+    // "handled" means the daemon already showed this through the desktop's
+    // own notification service, which is what happens on Linux. Presenting
+    // it again here would double every notification.
+    if (notification.value(QStringLiteral("handled")).toString() == QStringLiteral("1"))
+        return;
+    auto title = notification.value(QStringLiteral("title")).toString();
+    if (m_profiles.size() > 1)
+        title += QStringLiteral(" — ") + m_profileDisplayNames.value(profile, profile).toString();
+    emit notificationRequested(profile, notification.value(QStringLiteral("chat_jid")).toString(), title,
+                               notification.value(QStringLiteral("body")).toString());
+}
+
+void RpcClient::watchUnreadChats()
+{
+    m_watchUnreadChats = true;
+    watchUnifiedChats();
+}
+
+QVariantList RpcClient::unreadChats(int limit) const
+{
+    QVariantList unread;
+    const auto now = QDateTime::currentMSecsSinceEpoch();
+    for (auto it = m_profileMonitors.cbegin(); it != m_profileMonitors.cend(); ++it) {
+        for (const auto &entry : it.value()->chats()) {
+            auto chat = entry.toMap();
+            if (chat.value(QStringLiteral("unread_count")).toInt() <= 0
+                || chat.value(QStringLiteral("muted_until")).toLongLong() > now)
+                continue;
+            chat.insert(QStringLiteral("account_profile"), it.key());
+            unread.append(chat);
+        }
+    }
+    std::stable_sort(unread.begin(), unread.end(), [](const QVariant &left, const QVariant &right) {
+        return left.toMap().value(QStringLiteral("last_message_at")).toLongLong()
+            > right.toMap().value(QStringLiteral("last_message_at")).toLongLong();
+    });
+    return unread.mid(0, limit);
+}
+
+void RpcClient::loadMoreUnifiedChats()
+{
+    for (auto *monitor : std::as_const(m_profileMonitors))
+        monitor->loadMoreChats();
+}
+
+void RpcClient::syncUnifiedChats()
+{
+    if (!m_unifiedInbox)
+        return;
+    QVariantList merged;
+    for (const auto &profile : unifiedProfiles()) {
+        const auto *monitor = m_profileMonitors.value(profile);
+        if (monitor == nullptr)
+            continue;
+        for (const auto &entry : monitor->chats()) {
+            auto chat = entry.toMap();
+            if (!passesChatListFilter(chat))
+                continue;
+            chat.insert(QStringLiteral("account_profile"), profile);
+            merged.append(chat);
+        }
+    }
+    std::stable_sort(merged.begin(), merged.end(), [](const QVariant &left, const QVariant &right) {
+        const auto a = left.toMap(), b = right.toMap();
+        const bool pinned = a.value(QStringLiteral("pinned")).toBool();
+        if (pinned != b.value(QStringLiteral("pinned")).toBool())
+            return pinned;
+        return a.value(QStringLiteral("last_message_at")).toLongLong()
+            > b.value(QStringLiteral("last_message_at")).toLongLong();
+    });
+    m_unifiedChatList.sync(merged);
+}
+
+void RpcClient::openChatIn(const QString &profile, const QString &jid, const QString &title)
+{
+    if (profile.isEmpty() || profile == m_profile)
+        openChat(jid, title);
+    else
+        switchProfile(profile, jid, title);
+}
+
+bool RpcClient::requestElsewhere(const QString &profile, const QString &method, const QJsonObject &params)
+{
+    if (profile.isEmpty() || profile == m_profile)
+        return false;
+    // The daemon announces the change, which is what refreshes the row.
+    if (auto *monitor = m_profileMonitors.value(profile)) {
+        monitor->request(method, params, [this](const QJsonValue &, const QJsonObject &error) {
+            if (!error.isEmpty())
+                emit errorOccurred(error.value(QStringLiteral("message")).toString(tr("Request failed.")));
+        });
+    }
+    return true;
+}
+
+void RpcClient::sendDurableRequest(const QString &method, const QJsonObject &params, Callback callback)
+{
+    auto *monitor = m_profileMonitors.value(m_profile);
+    if (monitor == nullptr || !monitor->connected()) {
+        sendRequest(method, params, std::move(callback));
+        return;
+    }
+    monitor->request(method, params, [this, callback](const QJsonValue &result, const QJsonObject &error) {
+        if (!error.isEmpty())
+            emit errorOccurred(error.value(QStringLiteral("message")).toString(tr("Request failed.")));
+        callback(result, error);
     });
 }
 
@@ -1091,16 +1264,12 @@ void RpcClient::processEvent(const QString &name, const QJsonValue &data)
         m_notificationSettings = data.toObject().toVariantMap();
         emit notificationSettingsChanged();
     } else if (name == QStringLiteral("notification.received")) {
-        // Per-profile preferences were already applied by the backend.
-        const auto payload = data.toObject();
-        // "handled" means the daemon already showed this through the desktop's
-        // own notification service, which is what happens on Linux. Presenting
-        // it again here would double every notification.
-        if (payload.value(QStringLiteral("handled")).toString() != QStringLiteral("1")) {
-            emit notificationRequested(payload.value(QStringLiteral("chat_jid")).toString(),
-                                       payload.value(QStringLiteral("title")).toString(),
-                                       payload.value(QStringLiteral("body")).toString());
-        }
+        // Every connection hears this, the account's monitor too. That one
+        // also hears it for the accounts that are not open, so it is the one
+        // that passes it on.
+        const auto *monitor = m_profileMonitors.value(m_profile);
+        if (monitor == nullptr || !monitor->connected())
+            requestNotification(m_profile, data.toObject());
     } else if (name == QStringLiteral("daemon.error") || name == QStringLiteral("pairing.error")) {
         emit errorOccurred(data.toObject().value(QStringLiteral("message")).toString());
     }
@@ -1234,6 +1403,13 @@ void RpcClient::searchChats(const QString &query)
         emit chatSearchHitsChanged();
         return;
     }
+    if (m_unifiedInbox) {
+        m_unifiedHits.clear();
+        m_chatSearchHits.clear();
+        emit chatSearchHitsChanged();
+        runUnifiedSearch(query);
+        return;
+    }
     // The chats already loaded are matched here, so the Chats group appears on
     // the keystroke instead of after a round trip. The daemon's answer, which
     // also reaches the archived shelf, replaces this a moment later.
@@ -1250,8 +1426,52 @@ void RpcClient::searchChats(const QString &query)
     runSidebarSearch(query);
 }
 
+// Every included account is asked, and each answer is shown as it lands: one
+// slow account must not hold back what the others found.
+void RpcClient::runUnifiedSearch(const QString &query)
+{
+    const auto ask = [this, query](const QString &method, int limit, const QString &timeKey,
+                                   QVariantList RpcClient::*hits, void (RpcClient::*changed)()) {
+        for (const auto &profile : unifiedProfiles()) {
+            auto *monitor = m_profileMonitors.value(profile);
+            if (monitor == nullptr)
+                continue;
+            monitor->request(method, {{QStringLiteral("limit"), limit}, {QStringLiteral("query"), query}},
+                             [=, this](const QJsonValue &result, const QJsonObject &error) {
+                if (!error.isEmpty() || query != m_chatQuery || !m_unifiedInbox)
+                    return;
+                auto rows = result.toArray().toVariantList();
+                for (auto &entry : rows) {
+                    auto row = entry.toMap();
+                    row.insert(QStringLiteral("account_profile"), profile);
+                    entry = row;
+                }
+                m_unifiedHits[method].insert(profile, rows);
+                QVariantList merged;
+                for (const auto &included : unifiedProfiles())
+                    merged.append(m_unifiedHits[method].value(included));
+                std::stable_sort(merged.begin(), merged.end(), [&timeKey](const QVariant &a, const QVariant &b) {
+                    return a.toMap().value(timeKey).toLongLong() > b.toMap().value(timeKey).toLongLong();
+                });
+                this->*hits = merged;
+                emit (this->*changed)();
+            });
+        }
+    };
+    ask(QStringLiteral("chats.search"), 50, QStringLiteral("last_message_at"),
+        &RpcClient::m_chatSearchHits, &RpcClient::chatSearchHitsChanged);
+    ask(QStringLiteral("contacts.list"), 50, QString(),
+        &RpcClient::m_contactSearchHits, &RpcClient::contactSearchHitsChanged);
+    ask(QStringLiteral("messages.search"), 100, QStringLiteral("timestamp"),
+        &RpcClient::m_messageSearchHits, &RpcClient::messageSearchHitsChanged);
+}
+
 void RpcClient::runSidebarSearch(const QString &query)
 {
+    if (m_unifiedInbox) {
+        runUnifiedSearch(query);
+        return;
+    }
     // Typing before the daemon is up is normal at startup. The local pass has
     // already answered from the chats in hand, and refreshChats() replays the
     // query once the connection lands, so this stays quiet rather than raising
@@ -1304,6 +1524,21 @@ void RpcClient::setChatListFilter(const QString &filter)
         return;
     m_chatListFilter = normalized;
     syncChatListModel();
+    syncUnifiedChats();
+}
+
+bool RpcClient::passesChatListFilter(const QVariantMap &chat) const
+{
+    return m_chatListFilter == QStringLiteral("all")
+        || (m_chatListFilter == QStringLiteral("unread")
+            && chat.value(QStringLiteral("unread_count")).toInt() > 0)
+        || (m_chatListFilter == QStringLiteral("favorites")
+            && chat.value(QStringLiteral("favorite")).toBool())
+        || (m_chatListFilter == QStringLiteral("groups")
+            && chat.value(QStringLiteral("is_group")).toBool())
+        || (m_chatListFilter.startsWith(QStringLiteral("label:"))
+            && chat.value(QStringLiteral("label_ids")).toStringList()
+                   .contains(m_chatListFilter.mid(6)));
 }
 
 void RpcClient::syncChatListModel()
@@ -1312,17 +1547,7 @@ void RpcClient::syncChatListModel()
     visible.reserve(m_chats.size());
     for (const auto &entry : std::as_const(m_chats)) {
         const auto chat = entry.toMap();
-        const bool accepted = m_chatListFilter == QStringLiteral("all")
-            || (m_chatListFilter == QStringLiteral("unread")
-                && chat.value(QStringLiteral("unread_count")).toInt() > 0)
-            || (m_chatListFilter == QStringLiteral("favorites")
-                && chat.value(QStringLiteral("favorite")).toBool())
-            || (m_chatListFilter == QStringLiteral("groups")
-                && chat.value(QStringLiteral("is_group")).toBool())
-            || (m_chatListFilter.startsWith(QStringLiteral("label:"))
-                && chat.value(QStringLiteral("label_ids")).toStringList()
-                       .contains(m_chatListFilter.mid(6)));
-        if (accepted)
+        if (passesChatListFilter(chat))
             visible.append(chat);
     }
     m_chatList.sync(visible);
@@ -1345,19 +1570,24 @@ void RpcClient::refreshArchived()
 
 // Pinning, muting, archiving and read state belong to the account, so each is
 // asked of the daemon and the lists are refreshed from what it reports.
-void RpcClient::setChatPinned(const QString &jid, bool pinned)
+void RpcClient::setChatPinned(const QString &jid, bool pinned, const QString &profile)
 {
-    sendRequest(QStringLiteral("chat.pin"), {{QStringLiteral("chat_jid"), jid}, {QStringLiteral("value"), pinned}},
+    const QJsonObject params{{QStringLiteral("chat_jid"), jid}, {QStringLiteral("value"), pinned}};
+    if (requestElsewhere(profile, QStringLiteral("chat.pin"), params))
+        return;
+    sendRequest(QStringLiteral("chat.pin"), params,
                 [this](const QJsonValue &, const QJsonObject &) { refreshChats(); });
 }
 
-void RpcClient::setChatMuted(const QString &jid, bool muted, int durationSeconds)
+void RpcClient::setChatMuted(const QString &jid, bool muted, int durationSeconds, const QString &profile)
 {
     // Zero is the menu's "Always": the daemon reads it as "until undone".
-    sendRequest(QStringLiteral("chat.mute"),
-                {{QStringLiteral("chat_jid"), jid},
-                 {QStringLiteral("value"), muted},
-                 {QStringLiteral("duration_seconds"), qMax(0, durationSeconds)}},
+    const QJsonObject params{{QStringLiteral("chat_jid"), jid},
+                             {QStringLiteral("value"), muted},
+                             {QStringLiteral("duration_seconds"), qMax(0, durationSeconds)}};
+    if (requestElsewhere(profile, QStringLiteral("chat.mute"), params))
+        return;
+    sendRequest(QStringLiteral("chat.mute"), params,
                 [this](const QJsonValue &, const QJsonObject &error) {
                     if (!error.isEmpty())
                         return;
@@ -1367,15 +1597,21 @@ void RpcClient::setChatMuted(const QString &jid, bool muted, int durationSeconds
                 });
 }
 
-void RpcClient::setChatArchived(const QString &jid, bool archived)
+void RpcClient::setChatArchived(const QString &jid, bool archived, const QString &profile)
 {
-    sendRequest(QStringLiteral("chat.archive"), {{QStringLiteral("chat_jid"), jid}, {QStringLiteral("value"), archived}},
+    const QJsonObject params{{QStringLiteral("chat_jid"), jid}, {QStringLiteral("value"), archived}};
+    if (requestElsewhere(profile, QStringLiteral("chat.archive"), params))
+        return;
+    sendRequest(QStringLiteral("chat.archive"), params,
                 [this](const QJsonValue &, const QJsonObject &) { refreshChats(); refreshArchived(); });
 }
 
-void RpcClient::setChatRead(const QString &jid, bool read)
+void RpcClient::setChatRead(const QString &jid, bool read, const QString &profile)
 {
-    sendRequest(QStringLiteral("chat.set_read"), {{QStringLiteral("chat_jid"), jid}, {QStringLiteral("value"), read}},
+    const QJsonObject params{{QStringLiteral("chat_jid"), jid}, {QStringLiteral("value"), read}};
+    if (requestElsewhere(profile, QStringLiteral("chat.set_read"), params))
+        return;
+    sendRequest(QStringLiteral("chat.set_read"), params,
                 [this](const QJsonValue &, const QJsonObject &) { refreshChats(); });
 }
 
@@ -1457,6 +1693,9 @@ void RpcClient::openChat(const QString &jid, const QString &title)
         emit statusPageRequested();
         return;
     }
+    // A chat still waiting for its account to answer has been overtaken.
+    m_initialChat.clear();
+    m_initialChatTitle.clear();
     // Which channels this account runs decides whether a channel gets a
     // composer, and nothing may have loaded that list yet.
     if (jid.endsWith(QStringLiteral("@newsletter")))
@@ -1673,8 +1912,10 @@ void RpcClient::markAllChatsRead()
                 });
 }
 
-void RpcClient::deleteChat(const QString &jid)
+void RpcClient::deleteChat(const QString &jid, const QString &profile)
 {
+    if (requestElsewhere(profile, QStringLiteral("chat.delete"), {{QStringLiteral("chat_jid"), jid}}))
+        return;
     sendRequest(QStringLiteral("chat.delete"), {{QStringLiteral("chat_jid"), jid}},
                 [this, jid](const QJsonValue &, const QJsonObject &error) {
                     if (!error.isEmpty()) {
@@ -1690,8 +1931,10 @@ void RpcClient::deleteChat(const QString &jid)
                 });
 }
 
-void RpcClient::clearChat(const QString &jid)
+void RpcClient::clearChat(const QString &jid, const QString &profile)
 {
+    if (requestElsewhere(profile, QStringLiteral("chat.clear"), {{QStringLiteral("chat_jid"), jid}}))
+        return;
     sendRequest(QStringLiteral("chat.clear"), {{QStringLiteral("chat_jid"), jid}},
                 [this, jid](const QJsonValue &, const QJsonObject &error) {
                     if (!error.isEmpty()) {
@@ -1781,10 +2024,12 @@ void RpcClient::exportProfile(const QString &destinationUrl, bool includeMedia, 
                 });
 }
 
-void RpcClient::setChatFavorite(const QString &jid, bool favorite)
+void RpcClient::setChatFavorite(const QString &jid, bool favorite, const QString &profile)
 {
-    sendRequest(QStringLiteral("chat.favorite"),
-                {{QStringLiteral("chat_jid"), jid}, {QStringLiteral("value"), favorite}},
+    const QJsonObject params{{QStringLiteral("chat_jid"), jid}, {QStringLiteral("value"), favorite}};
+    if (requestElsewhere(profile, QStringLiteral("chat.favorite"), params))
+        return;
+    sendRequest(QStringLiteral("chat.favorite"), params,
                 [this](const QJsonValue &, const QJsonObject &error) {
                     if (!error.isEmpty()) {
                         emit errorOccurred(error.value(QStringLiteral("message")).toString());
@@ -3163,10 +3408,10 @@ void RpcClient::sendMessage(const QString &text, const QString &replyTo, const Q
     // A channel takes a post, which is text alone: no reply, no mentions and
     // no preview. The daemon checks that this account runs the channel.
     if (chatJid.endsWith(QStringLiteral("@newsletter"))) {
-        sendRequest(QStringLiteral("channel.post"),
+        sendDurableRequest(QStringLiteral("channel.post"),
                     {{QStringLiteral("jid"), chatJid}, {QStringLiteral("text"), text}},
                     [this, sentProfile, chatJid, text, replyTo](const QJsonValue &, const QJsonObject &error) {
-                        setBusy(false);
+                        if (sentProfile == m_profile) setBusy(false);
                         emit textSendFinished(sentProfile, chatJid, text, replyTo, error.isEmpty());
                         if (error.isEmpty())
                             emit messageSent();
@@ -3185,9 +3430,9 @@ void RpcClient::sendMessage(const QString &text, const QString &replyTo, const Q
         wirePreview.remove(QStringLiteral("thumbnail_source"));
         params.insert(QStringLiteral("link_preview"), QJsonObject::fromVariantMap(wirePreview));
     }
-    sendRequest(QStringLiteral("message.send"), params,
+    sendDurableRequest(QStringLiteral("message.send"), params,
                 [this, sentProfile, chatJid, text, replyTo](const QJsonValue &, const QJsonObject &error) {
-                    setBusy(false);
+                    if (sentProfile == m_profile) setBusy(false);
                     emit textSendFinished(sentProfile, chatJid, text, replyTo, error.isEmpty());
                     if (error.isEmpty()) {
                         emit messageSent();
@@ -3407,7 +3652,7 @@ void RpcClient::sendExpressionRequest(const QString &method, QJsonObject params,
     }
     const auto session = m_attachmentSession;
     setBusy(true);
-    sendRequest(method, params, [this, token, session, profile, chatJid, replyTo](const QJsonValue &, const QJsonObject &error) {
+    sendDurableRequest(method, params, [this, token, session, profile, chatJid, replyTo](const QJsonValue &, const QJsonObject &error) {
         if (session == m_attachmentSession) setBusy(false);
         const bool success = error.isEmpty();
         emit expressionSendFinished(token, success);
@@ -3457,7 +3702,7 @@ void RpcClient::sendPreparedAttachment(const QString &localUrl, const QString &c
             for (auto field = videoPreview.begin(); field != videoPreview.end(); ++field)
                 params.insert(field.key(), field.value());
         }
-        sendRequest(QStringLiteral("message.send_media"), params,
+        sendDurableRequest(QStringLiteral("message.send_media"), params,
                     [finish, prepared](const QJsonValue &, const QJsonObject &error) { finish(error.isEmpty()); });
     };
     // A phone shows a video as a grey box with no length unless the message
@@ -3502,12 +3747,12 @@ void RpcClient::sendVoice(const QString &localUrl, const QString &chatJid, const
     if (path.isEmpty())
         return;
     setBusy(true);
-    sendRequest(QStringLiteral("message.send_media"),
+    sendDurableRequest(QStringLiteral("message.send_media"),
                 {{QStringLiteral("chat_jid"), chatJid},
                  {QStringLiteral("path"), path}, {QStringLiteral("voice"), true},
                  {QStringLiteral("reply_to"), replyTo}},
                 [this, recordingProfile, chatJid, replyTo](const QJsonValue &, const QJsonObject &error) {
-                    setBusy(false);
+                    if (recordingProfile == m_profile) setBusy(false);
                     emit attachmentSendFinished(recordingProfile, chatJid, replyTo, error.isEmpty());
                 });
 }
@@ -3748,10 +3993,12 @@ void RpcClient::logout()
     });
 }
 
-void RpcClient::switchProfile(const QString &profile)
+void RpcClient::switchProfile(const QString &profile, const QString &chat, const QString &title)
 {
     if (profile == m_profile || !m_profiles.contains(profile))
         return;
+    m_initialChat = chat;
+    m_initialChatTitle = title;
     ++m_copyGeneration;
     m_pendingCopyImageId.clear();
     m_pendingCopyImageChat.clear();
@@ -3779,6 +4026,8 @@ void RpcClient::switchProfile(const QString &profile)
     m_chatRefreshAgain = false;
     m_socket.abort();
     abandonPendingRequests(tr("The account was changed."), false);
+    // A send of the account being left goes on without this window's composer.
+    setBusy(false);
     m_profile = profile;
     m_profilePhoto = {};
     m_profilePhotoError.clear();
@@ -3819,6 +4068,7 @@ void RpcClient::switchProfile(const QString &profile)
     m_chatSearchHits.clear();
     m_contactSearchHits.clear();
     m_messageSearchHits.clear();
+    m_unifiedHits.clear();
     emit chatQueryChanged();
     emit chatSearchHitsChanged();
     emit contactSearchHitsChanged();
@@ -3899,6 +4149,9 @@ void RpcClient::addProfile(const QString &name)
     }
     ensureProfileMonitor(slug);
     emit profilesChanged();
+    emit unifiedProfilesChanged();
+    // A new account has to be linked first, on its own screen.
+    setUnifiedInbox(false);
     switchProfile(slug);
 }
 
@@ -3950,9 +4203,15 @@ void RpcClient::removeProfile(const QString &profile)
     settings.beginGroup(QStringLiteral("accounts/displayNames"));
     settings.remove(profile);
     settings.endGroup();
+    if (m_unifiedExcluded.removeAll(profile) > 0)
+        settings.setValue(QStringLiteral("accounts/unifiedExcluded"), m_unifiedExcluded);
     emit profilesChanged();
+    emit unifiedProfilesChanged();
     emit profileDisplayNamesChanged();
     emit profileUnreadCountsChanged();
+    if (m_profiles.size() < 2)
+        setUnifiedInbox(false);
+    syncUnifiedChats();
 
     if (auto *monitor = m_profileMonitors.take(profile)) {
         // deleteLater keeps the monitor alive until the event loop returns, and
@@ -4770,17 +5029,26 @@ void RpcClient::refreshStatuses()
     });
 }
 
-bool RpcClient::refreshChatAvatar(const QString &jid, bool userAsked)
+bool RpcClient::refreshChatAvatar(const QString &jid, bool userAsked, const QString &profile)
 {
     if (jid.isEmpty())
         return false;
+    if (!profile.isEmpty() && profile != m_profile) {
+        auto *monitor = m_profileMonitors.value(profile);
+        const auto key = profile + QLatin1Char('\n') + jid;
+        const auto now = QDateTime::currentMSecsSinceEpoch();
+        if (monitor == nullptr || now - m_chatAvatarRequestedAt.value(key, 0) < chatAvatarCooldownMs)
+            return false;
+        m_chatAvatarRequestedAt.insert(key, now);
+        // A picture that changed is announced, and the announcement is read.
+        monitor->request(QStringLiteral("chat.avatar"),
+                         {{QStringLiteral("chat_jid"), jid}, {QStringLiteral("refresh"), true}});
+        return true;
+    }
     if (m_pendingChatAvatars.contains(jid))
         return true;
     const auto now = QDateTime::currentMSecsSinceEpoch();
-    // Model refreshes can recreate every visible delegate. Keep visibility-
-    // driven refreshes cheap while still revisiting avatars during a session.
-    constexpr qint64 refreshCooldownMs = 30 * 1000;
-    if (!userAsked && now - m_chatAvatarRequestedAt.value(jid, 0) < refreshCooldownMs)
+    if (!userAsked && now - m_chatAvatarRequestedAt.value(jid, 0) < chatAvatarCooldownMs)
         return false;
     m_chatAvatarRequestedAt.insert(jid, now);
     m_pendingChatAvatars.insert(jid);

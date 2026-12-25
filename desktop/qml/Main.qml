@@ -66,12 +66,12 @@ ApplicationWindow {
     property var pendingTextMentions: ({})
     // The same person can be a conversation in two accounts, and those are two
     // conversations. The account is part of what a draft belongs to.
-    function draftKey(jid) {
-        return String(backend.profile || "") + "\u0000" + String(jid || "")
+    function draftKey(jid, profile) {
+        return String(profile || backend.profile || "") + "\u0000" + String(jid || "")
     }
-    function draftPreviewForChat(jid) {
+    function draftPreviewForChat(jid, profile) {
         const revision = window.draftRevision
-        const key = window.draftKey(jid)
+        const key = window.draftKey(jid, profile)
         if (key === window.draftHeldKey)
             return composer.text
         return String((window.chatDrafts[key] || {}).text || "")
@@ -383,7 +383,29 @@ ApplicationWindow {
         backend.checkForUpdates()
     }
 
+    // The unified inbox is a list of chats: the other sections still show one
+    // account, the open one, and so do their tabs.
+    readonly property bool unifiedView: backend.unifiedInbox && activeSection === "chats"
+    function accountName(profile) {
+        return String(backend.profileDisplayNames[profile] || profile || "")
+    }
+    function showUnifiedInbox() {
+        backend.unifiedInbox = true
+        showSection("chats")
+    }
+    Connections {
+        target: backend
+        function onUnifiedInboxChanged() {
+            window.showArchived = false
+            window.endChatSelection()
+            window.clearChatSearch()
+            if (window.chatFilter.startsWith("label:"))
+                window.chatFilter = "all"
+        }
+    }
+
     function switchProfile(profile) {
+        backend.unifiedInbox = false
         if (String(profile) === backend.profile)
             return
         window.previousProfile = backend.profile
@@ -432,6 +454,8 @@ ApplicationWindow {
         backend.searchChats("")
     }
     readonly property int totalUnreadCount: {
+        if (backend.unifiedInbox)
+            return accountTabs.unifiedUnread
         let total = 0
         for (let i = 0; i < backend.chats.length; ++i)
             total += Number(backend.chats[i].unread_count || 0)
@@ -686,9 +710,15 @@ ApplicationWindow {
         endChatSelection()
     }
 
+    function openAppSettings() { appSettings.open() }
+
     function openNewChat() {
         activeSection = "chats"
-        newChatOpen = true
+        // A new chat is written from one account, so that comes first.
+        if (backend.unifiedInbox)
+            newChatAccountMenu.openUnder(newChatButton)
+        else
+            newChatOpen = true
     }
 
     function openContactInfo() {
@@ -956,15 +986,16 @@ ApplicationWindow {
     // page the conversation being left if it started before the new one had
     // loaded, so this waits for the first page to arrive.
     property string pendingMessageJumpChat: ""
-    function jumpToMessageInChat(chatJid, chatTitle, messageId) {
+    function jumpToMessageInChat(chatJid, chatTitle, messageId, profile) {
         const jid = String(chatJid || "")
         const target = String(messageId || "")
         if (!jid || !target)
             return
+        // Opened first: leaving an account clears whatever jump was pending.
+        backend.openChatIn(String(profile || ""), jid, chatTitle)
         pendingMessageJumpChat = jid
         pendingMessageJumpId = target
         pendingMessageJumpAttempts = 0
-        backend.openChat(jid, chatTitle)
         messageJumpArrival.ticks = 0
         messageJumpArrival.restart()
     }
@@ -1110,9 +1141,30 @@ ApplicationWindow {
     readonly property bool accountStateKnown: backend.daemonConnected
         && String(backend.status.state || "") !== ""
 
+    AccountTabBar {
+        id: accountTabs
+        objectName: "accountTabs"
+        anchors.top: parent.top
+        anchors.left: parent.left
+        anchors.right: parent.right
+        visible: backend.profiles.length > 1
+        height: visible ? implicitHeight : 0
+        profiles: backend.profiles
+        currentProfile: backend.profile
+        displayNames: backend.profileDisplayNames
+        unreadCounts: backend.profileUnreadCounts
+        unifiedSelected: window.unifiedView
+        unifiedProfiles: backend.unifiedProfiles
+        onSwitchRequested: profile => window.switchProfile(profile)
+        onUnifiedRequested: window.showUnifiedInbox()
+        onUnifiedMembershipRequested: (profile, included) => backend.setProfileUnified(profile, included)
+        onAddRequested: addAccountDialog.open()
+    }
+
     PairingPage {
         anchors.fill: parent
-        visible: window.accountStateKnown && !backend.loggedIn
+        anchors.topMargin: accountTabs.height
+        visible: window.accountStateKnown && !backend.loggedIn && !window.unifiedView
         previousProfile: window.previousProfile
         onSwitchRequested: profile => window.switchProfile(profile)
         onRenameRequested: profile => {
@@ -1134,7 +1186,7 @@ ApplicationWindow {
     ColumnLayout {
         anchors.centerIn: parent
         spacing: 12
-        visible: !backend.loggedIn && !window.accountStateKnown
+        visible: !backend.loggedIn && !window.accountStateKnown && !window.unifiedView
         BusyIndicator {
             Layout.alignment: Qt.AlignHCenter
             running: parent.visible
@@ -1150,8 +1202,11 @@ ApplicationWindow {
 
     RowLayout {
         anchors.fill: parent
+        anchors.topMargin: accountTabs.height
         spacing: 0
-        visible: backend.loggedIn
+        // The unified list does not depend on the open account, so opening a
+        // chat of another one must not blank the window while it connects.
+        visible: backend.loggedIn || window.unifiedView
 
         Rectangle {
             id: navigationRail
@@ -1567,12 +1622,14 @@ ApplicationWindow {
 
                                 WhatsAppMenuItem {
                                     objectName: "newGroupMenuItem"
+                                    enabled: !window.unifiedView
                                     text: qsTr("New group")
                                     iconSource: Qt.resolvedUrl("icons/communities.svg")
                                     onClicked: { sidebarMenu.close(); newGroupDialog.open() }
                                 }
                                 WhatsAppMenuItem {
                                     objectName: "joinGroupMenuItem"
+                                    enabled: !window.unifiedView
                                     text: qsTr("Join group with link")
                                     iconSource: Qt.resolvedUrl("icons/link.svg")
                                     onClicked: {
@@ -1582,18 +1639,23 @@ ApplicationWindow {
                                 }
                                 WhatsAppMenuItem {
                                     objectName: "selectChatsMenuItem"
+                                    // These act on one account, and the unified
+                                    // inbox does not say which.
+                                    enabled: !window.unifiedView
                                     text: qsTr("Select chats")
                                     iconSource: Qt.resolvedUrl("icons/copy.svg")
                                     onClicked: { sidebarMenu.close(); window.beginChatSelection() }
                                 }
                                 WhatsAppMenuItem {
                                     objectName: "markAllReadMenuItem"
+                                    enabled: !window.unifiedView
                                     text: qsTr("Mark all as read")
                                     iconSource: Qt.resolvedUrl("icons/chats.svg")
                                     onClicked: { sidebarMenu.close(); backend.markAllChatsRead() }
                                 }
                                 WhatsAppMenuItem {
                                     objectName: "starredMessagesMenuItem"
+                                    enabled: !window.unifiedView
                                     text: qsTr("Starred messages")
                                     iconSource: Qt.resolvedUrl("icons/star.svg")
                                     onClicked: { sidebarMenu.close(); starredMessagesDialog.openForChat("") }
@@ -1608,7 +1670,7 @@ ApplicationWindow {
                                     text: qsTr("Save account file…")
                                     iconSource: Qt.resolvedUrl("icons/copy.svg")
                                     // Only a linked account is worth moving.
-                                    enabled: backend.loggedIn
+                                    enabled: backend.loggedIn && !window.unifiedView
                                     onClicked: { sidebarMenu.close(); saveAccountDialog.open() }
                                 }
                                 WhatsAppMenuItem {
@@ -1627,6 +1689,7 @@ ApplicationWindow {
                                     color: Theme.border
                                 }
                                 WhatsAppMenuItem {
+                                    enabled: !window.unifiedView
                                     text: qsTr("Unlink this account")
                                     iconSource: Qt.resolvedUrl("icons/logout.svg")
                                     destructive: true
@@ -1667,6 +1730,7 @@ ApplicationWindow {
                         }
 
                         ThemedToolButton {
+                            id: newChatButton
                             Layout.preferredWidth: 40
                             Layout.preferredHeight: 40
                             iconSource: Qt.resolvedUrl("icons/new-chat.svg")
@@ -1678,8 +1742,37 @@ ApplicationWindow {
                                 radius: 20
                                 color: parent.down ? Qt.darker(Theme.primary, 1.12) : Theme.primary
                             }
-                            ToolTip.visible: hovered
+                            ToolTip.visible: hovered && !newChatAccountMenu.visible
                             ToolTip.text: Accessible.name
+
+                            WhatsAppMenuPopup {
+                                id: newChatAccountMenu
+                                objectName: "newChatAccountMenu"
+                                parent: Overlay.overlay
+                                width: 244
+                                Label {
+                                    leftPadding: 10
+                                    height: 32
+                                    verticalAlignment: Text.AlignVCenter
+                                    text: qsTr("New chat from")
+                                    color: Theme.textMuted
+                                    font.pixelSize: 12
+                                    font.weight: Font.DemiBold
+                                }
+                                Repeater {
+                                    model: backend.unifiedProfiles
+                                    WhatsAppMenuItem {
+                                        required property string modelData
+                                        text: window.accountName(modelData)
+                                        iconSource: Qt.resolvedUrl("icons/user.svg")
+                                        onClicked: {
+                                            newChatAccountMenu.close()
+                                            backend.switchProfile(modelData)
+                                            window.newChatOpen = true
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -1753,6 +1846,7 @@ ApplicationWindow {
                     Layout.preferredHeight: visible ? implicitHeight : 0
                     selectedFilter: window.chatFilter
                     unreadCount: window.totalUnreadCount
+                    showLists: !backend.unifiedInbox
                     onFilterSelected: filter => window.chatFilter = filter
                     onNewListRequested: newListDialog.open()
                 }
@@ -1763,7 +1857,8 @@ ApplicationWindow {
                     id: archivedRow
                     objectName: "archivedRow"
                     Layout.fillWidth: true
-                    visible: !window.searching && (backend.archivedCount > 0 || window.showArchived)
+                    visible: !window.searching && !backend.unifiedInbox
+                        && (backend.archivedCount > 0 || window.showArchived)
                     height: visible ? 49 : 0
                     leftPadding: 7
                     rightPadding: 15
@@ -1831,14 +1926,23 @@ ApplicationWindow {
                         // chats that are not archived. Turning reuse off empties
                         // the pool, and it has to happen before the model
                         // changes: the new rows are made during that change.
+                        function pickModel() {
+                            const wanted = window.showArchived ? backend.archivedChatListModel
+                                : backend.unifiedInbox ? backend.unifiedChatListModel : backend.chatListModel
+                            if (model === wanted)
+                                return
+                            reuseItems = false
+                            model = wanted
+                            reuseItems = true
+                        }
+                        Component.onCompleted: pickModel()
                         Connections {
                             target: window
-                            function onShowArchivedChanged() {
-                                chatList.reuseItems = false
-                                chatList.model = window.showArchived
-                                    ? backend.archivedChatListModel : backend.chatListModel
-                                chatList.reuseItems = true
-                            }
+                            function onShowArchivedChanged() { chatList.pickModel() }
+                        }
+                        Connections {
+                            target: backend
+                            function onUnifiedInboxChanged() { chatList.pickModel() }
                         }
                         boundsBehavior: Flickable.StopAtBounds
                         // Qt's own wheel handling flings: a quick turn of the
@@ -1867,22 +1971,27 @@ ApplicationWindow {
                         // originY goes negative by a row each time.
                         onContentYChanged: {
                             if (!window.showArchived && contentHeight > 0
-                                    && contentY + height > originY + contentHeight - 600)
-                                backend.loadMoreChats()
+                                    && contentY + height > originY + contentHeight - 600) {
+                                if (backend.unifiedInbox)
+                                    backend.loadMoreUnifiedChats()
+                                else
+                                    backend.loadMoreChats()
+                            }
                         }
                         delegate: ChatListDelegate {
-                            current: backend.selectedChat.jid === modelData.jid
-                            draftText: window.draftPreviewForChat(String(modelData.jid || ""))
+                            current: !otherAccount && backend.selectedChat.jid === modelData.jid
+                            accountLabel: ownerProfile === "" ? "" : window.accountName(ownerProfile)
+                            draftText: window.draftPreviewForChat(String(modelData.jid || ""), ownerProfile)
                             selectionActive: window.chatSelectionActive
                             selected: window.chatSelectionActive
                                 && window.selectedChatJids.indexOf(String(modelData.jid || "")) >= 0
                             onSelectionToggled: jid => window.toggleChatSelection(jid)
-                            statusGroupIndex: window.statusGroupIndexForJid(modelData.jid)
+                            statusGroupIndex: otherAccount ? -1 : window.statusGroupIndexForJid(modelData.jid)
                             statusItemCount: statusGroupIndex >= 0
                                 ? (backend.statusUpdates[statusGroupIndex].items || []).length : 0
-                            onChosen: (jid, title) => backend.openChat(jid, title)
+                            onChosen: (jid, title) => backend.openChatIn(ownerProfile, jid, title)
                             onStatusRequested: jid => window.openStatusAt(window.statusGroupIndexForJid(jid))
-                            onAvatarRequested: jid => backend.refreshChatAvatar(jid)
+                            onAvatarRequested: jid => backend.refreshChatAvatar(jid, false, ownerProfile)
                         }
 
                         Column {
@@ -1941,15 +2050,15 @@ ApplicationWindow {
                         chatHits: backend.chatSearchHits
                         contactHits: backend.contactSearchHits
                         messageHits: backend.messageSearchHits
-                        onChatChosen: (jid, title) => {
-                            backend.openChat(jid, title)
+                        onChatChosen: (jid, title, profile) => {
+                            backend.openChatIn(profile, jid, title)
                             window.clearChatSearch()
                         }
                         // The conversation has to be open before the row can be
                         // found, and jumpToMessage pages back until it is.
-                        onMessageChosen: (chatJid, chatTitle, messageId) => {
+                        onMessageChosen: (chatJid, chatTitle, messageId, profile) => {
                             window.clearChatSearch()
-                            window.jumpToMessageInChat(chatJid, chatTitle, messageId)
+                            window.jumpToMessageInChat(chatJid, chatTitle, messageId, profile)
                         }
                     }
                 }
@@ -2211,6 +2320,30 @@ ApplicationWindow {
                                         ToolTip.text: text
                                     }
                                 }
+                            }
+                        }
+
+                        // Which account answers here is not something the
+                        // unified list can leave the reader to guess.
+                        Rectangle {
+                            objectName: "conversationAccountBadge"
+                            visible: backend.unifiedInbox
+                            Layout.preferredWidth: Math.min(160, conversationAccountLabel.implicitWidth + 20)
+                            Layout.preferredHeight: 26
+                            radius: 13
+                            color: Theme.surfaceMuted
+                            Label {
+                                id: conversationAccountLabel
+                                anchors.fill: parent
+                                anchors.leftMargin: 10
+                                anchors.rightMargin: 10
+                                text: window.accountName(backend.profile)
+                                textFormat: Text.PlainText
+                                color: Theme.text
+                                font.pixelSize: 12
+                                verticalAlignment: Text.AlignVCenter
+                                elide: Text.ElideRight
+                                Accessible.name: qsTr("Writing from %1").arg(text)
                             }
                         }
 
@@ -3922,7 +4055,9 @@ ApplicationWindow {
         const jid = String(backend.selectedChat.jid || "")
         let current = -1
         for (let i = 0; i < chatList.count; ++i) {
-            if (String(at(i).jid || "") === jid) { current = i; break }
+            const row = at(i)
+            if (String(row.jid || "") === jid
+                    && String(row.account_profile || backend.profile) === backend.profile) { current = i; break }
         }
         const next = current < 0 ? (step > 0 ? 0 : chatList.count - 1) : current + step
         if (next < 0 || next >= chatList.count)
@@ -3932,7 +4067,7 @@ ApplicationWindow {
             return
         window.rememberDraft()
         chatList.positionViewAtIndex(next, ListView.Contain)
-        backend.openChat(chat.jid, chat.title || "")
+        backend.openChatIn(String(chat.account_profile || ""), chat.jid, chat.title || "")
     }
 
     function messageShortcut(action) {

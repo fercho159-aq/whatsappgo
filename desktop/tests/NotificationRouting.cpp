@@ -89,8 +89,8 @@ int main(int argc, char **argv)
     RpcClient client(QStringLiteral("notify"));
     QStringList presented;
     QObject::connect(&client, &RpcClient::notificationRequested, &app,
-                     [&presented](const QString &chatJid, const QString &title, const QString &body) {
-                         presented << (chatJid + '|' + title + '|' + body);
+                     [&presented](const QString &profile, const QString &chatJid, const QString &title, const QString &body) {
+                         presented << (profile + '|' + chatJid + '|' + title + '|' + body);
                      });
 
     QTimer::singleShot(600, &app, [&] {
@@ -114,8 +114,8 @@ int main(int argc, char **argv)
                 check(presented.size() == 1, "the client presents a notification the daemon could not");
                 if (presented.size() == 1) {
                     check(presented.first()
-                              == QStringLiteral("alice@s.whatsapp.net|Alice|Hello"),
-                          "the notification carries its chat, title and body");
+                              == QStringLiteral("notify|alice@s.whatsapp.net|Alice — notify|Hello"),
+                          "the notification carries its account, chat, title and body");
                 }
                 app.quit();
             });

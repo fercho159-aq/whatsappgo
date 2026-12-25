@@ -93,6 +93,8 @@ qt_add_executable(whatsappgo
     src/updateinstaller.h
     src/traybehavior.cpp
     src/traybehavior.h
+    src/traymenu.cpp
+    src/traymenu.h
     src/desktopentry.cpp
     src/desktopentry.h
 )
@@ -191,6 +193,7 @@ qt_add_qml_module(whatsappgo
         qml/MediaLibraryPane.qml
         qml/BulkMediaActions.qml
         qml/AccountSwitcherButton.qml
+        qml/AccountTabBar.qml
         qml/StatusAvatar.qml
         qml/StatusPage.qml
         qml/StatusViewer.qml
@@ -334,6 +337,17 @@ target_include_directories(whatsappgo PRIVATE src)
 target_link_libraries(whatsappgo PRIVATE
     Qt6::Core Qt6::Gui Qt6::Widgets Qt6::Quick Qt6::QuickControls2 Qt6::Network Qt6::Multimedia Qt6::Svg
 )
+# Interface translations, picked by the system language at startup. Optional:
+# a Qt without Linguist tools still builds, in English.
+find_package(Qt6 QUIET COMPONENTS LinguistTools)
+if(Qt6LinguistTools_FOUND)
+    qt_add_translations(whatsappgo
+        TS_FILES i18n/whatsappgo_es.ts
+        RESOURCE_PREFIX /i18n
+        LUPDATE_OPTIONS -no-obsolete -locations none)
+else()
+    message(WARNING "Qt Linguist tools not found: the interface is built in English only.")
+endif()
 if(WHATSAPPGO_WEBP)
     target_link_libraries(whatsappgo PRIVATE ${WHATSAPPGO_WEBP})
     target_compile_definitions(whatsappgo PRIVATE WHATSAPPGO_WEBP=1)
@@ -367,6 +381,14 @@ set_target_properties(whatsappgo PROPERTIES
 )
 
 if(APPLE)
+    enable_language(OBJCXX)
+    target_sources(whatsappgo PRIVATE src/macnotifier.h src/macnotifier.mm)
+    set_source_files_properties(src/macnotifier.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc;-std=c++20")
+    target_link_libraries(whatsappgo PRIVATE "-framework Foundation")
+    # Without this the Dock and Finder show a blank icon while it is closed.
+    target_sources(whatsappgo PRIVATE ../packaging/macos/whatsappgo.icns)
+    set_source_files_properties(../packaging/macos/whatsappgo.icns PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
+    set_target_properties(whatsappgo PROPERTIES MACOSX_BUNDLE_ICON_FILE whatsappgo.icns)
     # Inside the bundle the daemon sits beside the client in Contents/MacOS,
     # which is the first place daemonExecutable() looks.
     install(TARGETS whatsappgo BUNDLE DESTINATION .)
@@ -572,6 +594,21 @@ if(BUILD_TESTING)
         src/updateinstaller.cpp
         src/updateinstaller.h
     )
+    qt_add_executable(unified-inbox-test
+        tests/UnifiedInbox.cpp
+        src/messagemodel.cpp
+        src/messagemodel.h
+        src/profilemonitor.cpp
+        src/profilemonitor.h
+        src/rpcclient.cpp
+        src/rpcclient.h
+        src/updateinstaller.cpp
+        src/updateinstaller.h
+    )
+    target_include_directories(unified-inbox-test PRIVATE src)
+    target_link_libraries(unified-inbox-test PRIVATE Qt6::Core Qt6::Gui Qt6::Network)
+    add_test(NAME desktop-unified-inbox COMMAND unified-inbox-test)
+    set_tests_properties(desktop-unified-inbox PROPERTIES TIMEOUT 60)
     qt_add_executable(video-send-test
         tests/VideoSend.cpp
         src/messagemodel.cpp
@@ -591,7 +628,7 @@ if(BUILD_TESTING)
     foreach(rpc_target pairing-auto-start-test presence-updates-test update-flow-test
             chat-list-updates-test conversation-updates-test notification-routing-test
             backend-probe-test link-preview-upgrade-test profile-display-names-test
-            video-send-test)
+            video-send-test unified-inbox-test)
         target_sources(${rpc_target} PRIVATE src/photoquality.cpp src/photoquality.h
             src/videopreview.cpp src/videopreview.h)
         target_link_libraries(${rpc_target} PRIVATE Qt6::Multimedia)
@@ -717,6 +754,10 @@ if(BUILD_TESTING)
     # Its own runtime directory, so the stub it serves is never a real daemon.
     set_tests_properties(desktop-archived-list PROPERTIES TIMEOUT 30
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen;XDG_RUNTIME_DIR=${WHATSAPPGO_TEST_RUNTIME_BASE}/al;XDG_DATA_HOME=${CMAKE_CURRENT_BINARY_DIR}/archived-list-test/data;XDG_CACHE_HOME=${CMAKE_CURRENT_BINARY_DIR}/archived-list-test/cache;XDG_CONFIG_HOME=${CMAKE_CURRENT_BINARY_DIR}/archived-list-test/config")
+    # Its own settings too: it names three accounts, and serves a stub for each.
+    add_test(NAME desktop-unified-inbox-window COMMAND whatsappgo --unified-inbox-test)
+    set_tests_properties(desktop-unified-inbox-window PROPERTIES TIMEOUT 60
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen;WHATSAPPGO_BACKEND=/bin/false;WHATSAPPGO_DISABLE_PROFILE_MONITORS=0;XDG_RUNTIME_DIR=${WHATSAPPGO_TEST_RUNTIME_BASE}/ui;XDG_DATA_HOME=${CMAKE_CURRENT_BINARY_DIR}/unified-inbox-window/data;XDG_CACHE_HOME=${CMAKE_CURRENT_BINARY_DIR}/unified-inbox-window/cache;XDG_CONFIG_HOME=${CMAKE_CURRENT_BINARY_DIR}/unified-inbox-window/config")
     add_test(NAME desktop-video-download COMMAND whatsappgo --video-download-test)
     set_tests_properties(desktop-video-download PROPERTIES TIMEOUT 30
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen;HOME=${CMAKE_CURRENT_BINARY_DIR}/video-download-test/home;XDG_RUNTIME_DIR=${WHATSAPPGO_TEST_RUNTIME_BASE}/vd;XDG_DATA_HOME=${CMAKE_CURRENT_BINARY_DIR}/video-download-test/data;XDG_CACHE_HOME=${CMAKE_CURRENT_BINARY_DIR}/video-download-test/cache;XDG_CONFIG_HOME=${CMAKE_CURRENT_BINARY_DIR}/video-download-test/config")

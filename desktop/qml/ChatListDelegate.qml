@@ -14,6 +14,11 @@ ItemDelegate {
     // the way WhatsApp Web tints it.
     property string highlightQuery: ""
     property string draftText: ""
+    // In the unified inbox a row belongs to an account of its own, and every
+    // action on it has to reach that account rather than the open one.
+    readonly property string ownerProfile: String(modelData.account_profile || "")
+    readonly property bool otherAccount: ownerProfile !== "" && ownerProfile !== backend.profile
+    property string accountLabel: ""
     readonly property bool hasDraft: draftText.trim().length > 0
     // A message written here and waiting to go. Nothing about it exists for
     // the other person, so the row is the only place it is visible from.
@@ -45,7 +50,7 @@ ItemDelegate {
     function applyMute(durationSeconds) {
         muteDurationMenu.close()
         chatMenu.close()
-        backend.setChatMuted(root.modelData.jid, true, durationSeconds)
+        backend.setChatMuted(root.modelData.jid, true, durationSeconds, root.ownerProfile)
     }
 
     // WhatsApp Web labels the last message with a type icon rather than the
@@ -149,6 +154,7 @@ ItemDelegate {
     hoverEnabled: true
     clip: true
     Accessible.name: displayTitle
+        + (accountLabel !== "" ? ", " + accountLabel : "")
         + (modelData.unread_count > 0 ? qsTr(", %1 unread messages").arg(modelData.unread_count) : "")
         + (muted ? qsTr(", notifications muted") : "")
         + (statusGroupIndex >= 0 ? qsTr(", has a status update") : "")
@@ -281,6 +287,27 @@ ItemDelegate {
                     ToolTip.text: root.displayTitle
                     ToolTip.delay: 500
                     HoverHandler { id: titleHover }
+                }
+                Rectangle {
+                    objectName: "chatAccountBadge"
+                    visible: root.accountLabel !== ""
+                    Layout.preferredWidth: visible ? Math.min(110, accountBadgeLabel.implicitWidth + 12) : 0
+                    Layout.preferredHeight: 18
+                    Layout.alignment: Qt.AlignVCenter
+                    radius: 4
+                    color: Theme.surfaceMuted
+                    Label {
+                        id: accountBadgeLabel
+                        anchors.fill: parent
+                        anchors.leftMargin: 6
+                        anchors.rightMargin: 6
+                        text: root.accountLabel
+                        textFormat: Text.PlainText
+                        color: Theme.textMuted
+                        font.pixelSize: 11
+                        verticalAlignment: Text.AlignVCenter
+                        elide: Text.ElideRight
+                    }
                 }
                 Label {
                     objectName: "chatTimestamp"
@@ -501,7 +528,7 @@ ItemDelegate {
             iconSource: Qt.resolvedUrl("icons/archive.svg")
             onClicked: {
                 chatMenu.close()
-                backend.setChatArchived(root.modelData.jid, !root.modelData.archived)
+                backend.setChatArchived(root.modelData.jid, !root.modelData.archived, root.ownerProfile)
             }
         }
         WhatsAppMenuItem {
@@ -515,7 +542,7 @@ ItemDelegate {
             onClicked: {
                 if (muted) {
                     chatMenu.close()
-                    backend.setChatMuted(root.modelData.jid, false)
+                    backend.setChatMuted(root.modelData.jid, false, 0, root.ownerProfile)
                     return
                 }
                 muteDurationMenu.opened ? muteDurationMenu.close() : muteDurationMenu.open()
@@ -526,7 +553,7 @@ ItemDelegate {
             iconSource: Qt.resolvedUrl("icons/pin.svg")
             onClicked: {
                 chatMenu.close()
-                backend.setChatPinned(root.modelData.jid, !root.modelData.pinned)
+                backend.setChatPinned(root.modelData.jid, !root.modelData.pinned, root.ownerProfile)
             }
         }
         WhatsAppMenuItem {
@@ -534,7 +561,7 @@ ItemDelegate {
             iconSource: Qt.resolvedUrl("icons/chats.svg")
             onClicked: {
                 chatMenu.close()
-                backend.setChatRead(root.modelData.jid, Number(root.modelData.unread_count || 0) > 0)
+                backend.setChatRead(root.modelData.jid, Number(root.modelData.unread_count || 0) > 0, root.ownerProfile)
             }
         }
 
@@ -544,13 +571,15 @@ ItemDelegate {
             iconSource: Qt.resolvedUrl("icons/heart.svg")
             onClicked: {
                 chatMenu.close()
-                backend.setChatFavorite(root.modelData.jid, !Boolean(root.modelData.favorite))
+                backend.setChatFavorite(root.modelData.jid, !Boolean(root.modelData.favorite), root.ownerProfile)
             }
         }
 
         WhatsAppMenuItem {
             id: listsItem
             objectName: "chatListsItem"
+            // The lists and the blocked contacts at hand are the open account's.
+            visible: !root.otherAccount
             text: qsTr("Add to list")
             iconSource: Qt.resolvedUrl("icons/poll.svg")
             onClicked: chatListsMenu.opened ? chatListsMenu.close() : chatListsMenu.open()
@@ -567,7 +596,7 @@ ItemDelegate {
         WhatsAppMenuItem {
             objectName: "chatBlockItem"
             readonly property string domain: String(root.modelData.jid || "").split("@")[1] || ""
-            visible: domain !== "g.us" && domain !== "newsletter" && domain !== "broadcast" 
+            visible: !root.otherAccount && domain !== "g.us" && domain !== "newsletter" && domain !== "broadcast"
             // Compared on the user part: the blocklist comes back in phone form
             // while a chat may be keyed by its LID alias.
             readonly property string userPart: String(root.modelData.jid || "").split("@")[0]
@@ -610,7 +639,7 @@ ItemDelegate {
         subtitle: qsTr("The messages are removed from this computer and from your other devices. The chat itself stays in the list.")
         acceptText: qsTr("Clear chat")
         destructive: true
-        onAccepted: backend.clearChat(root.modelData.jid)
+        onAccepted: backend.clearChat(root.modelData.jid, root.ownerProfile)
     }
 
     WhatsAppDialog {
@@ -620,7 +649,7 @@ ItemDelegate {
         subtitle: qsTr("The conversation is removed from this computer and from your other devices. This cannot be undone.")
         acceptText: qsTr("Delete")
         destructive: true
-        onAccepted: backend.deleteChat(root.modelData.jid)
+        onAccepted: backend.deleteChat(root.modelData.jid, root.ownerProfile)
     }
 
     WhatsAppMenuPopup {

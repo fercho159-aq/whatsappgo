@@ -48,6 +48,8 @@ void MacNotifier::show(const QString &profile, const QString &chatJid, const QSt
     NSUserNotification *notification = [[NSUserNotification alloc] init];
     notification.title = title.toNSString();
     notification.informativeText = body.toNSString();
+    // Without a name macOS shows it silently, whatever System Settings allows.
+    notification.soundName = NSUserNotificationDefaultSoundName;
     notification.userInfo = @{@"profile" : profile.toNSString(), @"chat" : chatJid.toNSString()};
     NSUserNotificationCenter *center = NSUserNotificationCenter.defaultUserNotificationCenter;
     [center deliverNotification:notification];

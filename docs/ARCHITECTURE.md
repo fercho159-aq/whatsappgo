@@ -559,6 +559,12 @@ explicit-open behavior by default, so other consumers must provide their own
 visibility binding if needed. Opening a different chat or switching accounts
 resets deferred-page state.
 
+`RpcClient::inForeground` is bound to the application being in front, and sent
+to the daemon as `presence.set`, because WhatsApp sends the phone no push
+notifications while a linked device is online. Both bindings are also false
+while `RpcClient::idle` is true: two minutes without a key, pointer or touch
+event.
+
 `RpcClient::chatOpened` signals explicit conversation activation, including
 reselecting the current chat. It is distinct from `selectedChatChanged`, which
 also reports title/avatar refreshes and must not interrupt a reader's position.

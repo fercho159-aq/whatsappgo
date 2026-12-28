@@ -38,6 +38,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QDeadlineTimer>
 #include <QKeyEvent>
 #include <QMimeData>
 #include <QIcon>
@@ -1310,8 +1311,32 @@ int main(int argc, char *argv[])
         if (!QMetaObject::invokeMethod(root, "presenceText", Q_RETURN_ARG(QVariant, cachedResult),
                                        Q_ARG(QVariant, offline), Q_ARG(QVariant, QVariant::fromValue(oneHourAgo))))
             return WHATSAPPGO_TEST_FAILURE();
-        return unknownResult.toString().isEmpty() && cachedResult.toString().contains(QStringLiteral("Last seen"))
-            ? EXIT_SUCCESS : EXIT_FAILURE;
+        if (!unknownResult.toString().isEmpty() || !cachedResult.toString().contains(QStringLiteral("Last seen")))
+            return WHATSAPPGO_TEST_FAILURE();
+        // A window in front of nobody neither keeps the account online nor
+        // marks the open conversation read; the next key brings both back.
+        auto *window = qobject_cast<QWindow *>(root);
+        auto *idleTimer = backend.findChild<QTimer *>(QStringLiteral("idleTimer"));
+        if (!window || !idleTimer)
+            return WHATSAPPGO_TEST_FAILURE();
+        const auto attended = [&](bool expected) {
+            QDeadlineTimer deadline(3000);
+            while ((backend.inForeground() != expected || backend.conversationActive() != expected) && !deadline.hasExpired())
+                QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
+            return backend.inForeground() == expected && backend.conversationActive() == expected;
+        };
+        window->show();
+        window->requestActivate();
+        if (!attended(true))
+            return WHATSAPPGO_TEST_FAILURE();
+        const auto patience = idleTimer->interval();
+        idleTimer->start(1);
+        if (!attended(false))
+            return WHATSAPPGO_TEST_FAILURE();
+        idleTimer->setInterval(patience);
+        QKeyEvent key(QEvent::KeyPress, Qt::Key_Shift, Qt::NoModifier);
+        QCoreApplication::sendEvent(window, &key);
+        return attended(true) ? EXIT_SUCCESS : WHATSAPPGO_TEST_FAILURE();
     }
     if (contactInfoTest) {
         QQmlComponent component(&engine, QUrl(QStringLiteral("qrc:/qt/qml/org/whatsappgo/qml/ContactInfoDrawer.qml")));

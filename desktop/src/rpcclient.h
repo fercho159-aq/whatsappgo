@@ -38,6 +38,7 @@ class RpcClient final : public QObject
     Q_PROPERTY(QAbstractItemModel *messages READ messages CONSTANT)
     Q_PROPERTY(QVariantMap selectedChat READ selectedChat NOTIFY selectedChatChanged)
     Q_PROPERTY(bool conversationActive READ conversationActive WRITE setConversationActive NOTIFY conversationActiveChanged)
+    Q_PROPERTY(bool idle READ idle NOTIFY idleChanged)
     Q_PROPERTY(bool inForeground READ inForeground WRITE setInForeground NOTIFY inForegroundChanged)
     Q_PROPERTY(QVariantMap selectedPresence READ selectedPresence NOTIFY selectedPresenceChanged)
     Q_PROPERTY(QVariantMap chatInfo READ chatInfo NOTIFY chatInfoChanged)
@@ -376,6 +377,8 @@ public:
     Q_INVOKABLE void editMessage(const QString &messageId, const QString &text, const QString &token = {});
     bool conversationActive() const { return m_conversationActive; }
     void setConversationActive(bool active);
+    bool idle() const { return m_idle; }
+    bool eventFilter(QObject *watched, QEvent *event) override;
     bool inForeground() const { return m_inForeground; }
     void setInForeground(bool foreground);
     Q_INVOKABLE void deleteMessage(const QString &messageId, const QString &senderJid = {});
@@ -446,6 +449,7 @@ public:
 signals:
     void conversationActiveChanged();
     void inForegroundChanged();
+    void idleChanged();
     void messageEditFinished(const QString &token, const QString &profile, const QString &chat,
                              const QString &messageId, bool success, const QString &error);
     void daemonConnectedChanged();
@@ -579,6 +583,7 @@ private:
     void processEvent(const QString &name, const QJsonValue &data);
     bool clearChatPresence();
     void reportForeground();
+    void setIdle(bool idle);
     bool updateGroupChatPresence(const QJsonObject &payload);
     bool removeGroupChatPresence(const QString &sender);
     void setBusy(bool value);
@@ -619,6 +624,7 @@ private:
     QLocalSocket m_socket;
     QTimer m_reconnectTimer;
     QTimer m_searchReplayTimer;
+    QTimer m_idleTimer;
     QTimer m_chatRefreshTimer;
     // Star events arrive one per message, so a bulk star would otherwise read
     // the whole list again for each of them.
@@ -665,6 +671,7 @@ private:
     // Whether the reader is at the window, and whether the daemon is being
     // told. The account appears online only then.
     bool m_inForeground = false;
+    bool m_idle = false;
     bool m_reportingForeground = false;
     QSet<QString> m_documentDownloads;
     QVariantMap m_selectedPresence;

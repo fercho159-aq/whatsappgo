@@ -342,6 +342,14 @@ RpcClient::RpcClient(const QString &initialProfile, const QString &initialChat, 
         if (clearChatPresence())
             emit selectedPresenceChanged();
     });
+    // A window left in front of an empty chair is not being read.
+    m_idleTimer.setParent(this);
+    m_idleTimer.setObjectName(QStringLiteral("idleTimer"));
+    m_idleTimer.setInterval(2 * 60 * 1000);
+    m_idleTimer.setSingleShot(true);
+    connect(&m_idleTimer, &QTimer::timeout, this, [this] { setIdle(true); });
+    m_idleTimer.start();
+    qApp->installEventFilter(this);
     // Chat-list refreshes arrive in bursts, and each one would otherwise
     // replay the live query. One replay per burst is enough and keeps the
     // request queue clear for the search the reader is waiting on.
@@ -5330,6 +5338,34 @@ void RpcClient::setConversationActive(bool active)
     emit conversationActiveChanged();
     if (active && m_deferredReadPage && !m_openingMessages)
         acknowledgeOpenConversation();
+}
+
+bool RpcClient::eventFilter(QObject *watched, QEvent *event)
+{
+    switch (event->type()) {
+    case QEvent::KeyPress:
+    case QEvent::MouseMove:
+    case QEvent::MouseButtonPress:
+    case QEvent::Wheel:
+    case QEvent::TouchBegin:
+    case QEvent::TouchUpdate:
+    case QEvent::TabletPress:
+    case QEvent::TabletMove:
+    case QEvent::ApplicationStateChange:
+        m_idleTimer.start();
+        setIdle(false);
+        break;
+    default:
+        break;
+    }
+    return QObject::eventFilter(watched, event);
+}
+
+void RpcClient::setIdle(bool idle)
+{
+    if (m_idle == idle) return;
+    m_idle = idle;
+    emit idleChanged();
 }
 
 void RpcClient::setInForeground(bool foreground)

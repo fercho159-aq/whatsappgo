@@ -40,7 +40,7 @@ ApplicationWindow {
         property: "conversationActive"
         value: window.visible && window.active && window.visibility !== Window.Minimized
                && window.activeSection === "chats" && !window.statusViewerRequested
-               && !chatMediaViewer.previewActive && !videoOverlay.active
+               && !chatMediaViewer.previewActive && !videoOverlay.active && !backend.idle
     }
     // The application rather than this window, so a dialog of its own in front
     // still counts.
@@ -48,7 +48,7 @@ ApplicationWindow {
         target: backend
         property: "inForeground"
         value: Qt.application.state === Qt.ApplicationActive && window.visible
-               && window.visibility !== Window.Minimized
+               && window.visibility !== Window.Minimized && !backend.idle
     }
     property string transientNotice: ""
     readonly property string bugReportUrl: "https://github.com/shukiv/whatsappgo/issues"

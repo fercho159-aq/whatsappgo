@@ -237,6 +237,23 @@ int main(int argc, char **argv)
     settle(50);
     if (reportedOnline.size() < 2 || reportedOnline.last())
         return testFatal("leaving the front did not end offline");
+    // Nobody at the window counts as idle until the next key or movement.
+    auto *idle = client.findChild<QTimer *>(QStringLiteral("idleTimer"));
+    if (!idle || idle->interval() != 120000 || !idle->isActive() || client.idle())
+        return testFatal("the window must start attended, with two minutes to become idle");
+    idle->setInterval(100);
+    settle(60);
+    QEvent movement(QEvent::MouseMove);
+    QCoreApplication::sendEvent(&app, &movement);
+    settle(60);
+    if (client.idle())
+        return testFatal("input did not put off becoming idle");
+    settle(100);
+    if (!client.idle())
+        return testFatal("a window without input never became idle");
+    QCoreApplication::sendEvent(&app, &movement);
+    if (client.idle() || !idle->isActive())
+        return testFatal("input did not end being idle");
     composing();
     eventSocket->write(eventLine(QStringLiteral("connection.changed"),
                                 {{QStringLiteral("state"), QStringLiteral("disconnected")},

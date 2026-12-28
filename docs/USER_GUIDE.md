@@ -851,6 +851,9 @@ visible. Receipts wait while the window is hidden, minimized, inactive, or
 showing another section or a photo/video/status viewer. Returning to the chat
 acknowledges its loaded incoming messages, not only the individual bubbles
 currently onscreen. Another linked device can still mark messages read.
+The account appears online, and the phone stays quiet, only while WhatsAppGo is
+in front. After two minutes without touching it, WhatsAppGo treats you as away:
+the account goes offline and receipts wait until you come back.
 Typing and presence updates depend on what the other account and WhatsApp expose.
 Typing and audio-recording indicators clear immediately when a stop/offline event
 arrives, or after 10 seconds without a fresh activity update if the stop event is

@@ -49,6 +49,9 @@ func (c *Client) handleEvent(raw any) {
 				s.UserName = c.wa.Store.PushName
 			}
 		})
+		// WhatsApp forgets this with every connection, so it is said again
+		// even when the sweep below is skipped.
+		go c.announcePresence()
 		// Extracting previews only reads local data, so it runs on its own
 		// rather than queueing behind directory and app-state synchronisation,
 		// which wait on the network and can take minutes.
@@ -64,7 +67,6 @@ func (c *Client) handleEvent(raw any) {
 		}
 		go func() {
 			defer c.endConnectSweep()
-			_ = c.wa.SendPresence(context.Background(), types.PresenceAvailable)
 			c.syncDirectory()
 			if err := c.store.RecalculateUnreadCounts(context.Background()); err == nil {
 				c.emit(gateway.Event{Name: "chat.updated"})

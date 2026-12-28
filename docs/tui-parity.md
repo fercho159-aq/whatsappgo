@@ -196,6 +196,10 @@ covers it.
 - [ ] `preferences.get` — Read local media-download and link-preview preferences
 - [ ] `preferences.set` — Change one local network preference
 
+## presence (1)
+
+- [x] `presence.set` — Appear online until this connection closes or says otherwise; the phone gets no push notifications meanwhile
+
 ## privacy (3)
 
 - [ ] `privacy.default_timer.set` — Set the default timer for new chats; current value cannot be read

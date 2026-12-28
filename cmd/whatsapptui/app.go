@@ -161,18 +161,42 @@ type app struct {
 	askedHistory   map[string]bool
 
 	events <-chan rpc.Event
+
+	// inFront is whether the reader is at this terminal, and tellingOnline
+	// whether the daemon is being told. A terminal that does not report focus
+	// counts as in front for as long as the program runs.
+	inFront       bool
+	tellingOnline bool
 }
 
 func newApp(ctx context.Context, d socket, profile string) *app {
 	if d == nil {
 		d = noDaemon{}
 	}
-	return &app{ctx: ctx, daemon: d, profile: profile, width: 80, height: 24,
+	return &app{ctx: ctx, daemon: d, profile: profile, width: 80, height: 24, inFront: true,
 		askedHistory: map[string]bool{}, input: newComposer(), find: newFinder()}
 }
 
 func (a *app) Init() tea.Cmd {
-	return tea.Batch(a.loadStatus(), a.loadChats(), a.counts(), a.nextEvent())
+	return tea.Batch(a.loadStatus(), a.loadChats(), a.counts(), a.nextEvent(), a.tellOnline())
+}
+
+// toldOnlineMsg is what the daemon was last told about the reader being here.
+type toldOnlineMsg struct{ online bool }
+
+// tellOnline has the account appear online only while this terminal is in
+// front, because the phone gets no notifications meanwhile. One at a time:
+// two at once could arrive in the wrong order.
+func (a *app) tellOnline() tea.Cmd {
+	if a.tellingOnline {
+		return nil
+	}
+	a.tellingOnline = true
+	online := a.inFront
+	return func() tea.Msg {
+		_ = a.daemon.call(a.ctx, "presence.set", map[string]any{"online": online}, nil)
+		return toldOnlineMsg{online}
+	}
 }
 
 func (a *app) loadStatus() tea.Cmd {
@@ -223,6 +247,21 @@ func (a *app) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		a.width, a.height = msg.Width, msg.Height
+	case tea.FocusMsg:
+		a.inFront = true
+		return a, a.tellOnline()
+	case tea.BlurMsg:
+		// Nobody says when the other person leaves while this is offline.
+		a.inFront, a.online = false, false
+		return a, a.tellOnline()
+	case toldOnlineMsg:
+		a.tellingOnline = false
+		if a.inFront != msg.online {
+			return a, a.tellOnline()
+		}
+		if a.inFront {
+			return a, a.askPresence(a.open.JID)
+		}
 	case statusMsg:
 		wasLinking := a.linking()
 		a.status = status(msg)

@@ -2,11 +2,48 @@ package whatsapp
 
 import (
 	"context"
+	"errors"
+	"log"
 	"strings"
 
+	"go.mau.fi/whatsmeow"
 	"go.mau.fi/whatsmeow/types"
 	waEvents "go.mau.fi/whatsmeow/types/events"
 )
+
+// SetOnline says whether somebody is at a client of this account. WhatsApp
+// sends the phone no push notifications while a linked device is online, so
+// this must not stay true for a window nobody is looking at.
+func (c *Client) SetOnline(ctx context.Context, online bool) error {
+	c.presenceMu.Lock()
+	defer c.presenceMu.Unlock()
+	c.online = online
+	err := c.sendOnlineLocked(ctx)
+	if errors.Is(err, whatsmeow.ErrNotConnected) {
+		return nil // Connecting announces it.
+	}
+	return err
+}
+
+// announcePresence tells a new connection what SetOnline last said.
+func (c *Client) announcePresence() {
+	c.presenceMu.Lock()
+	defer c.presenceMu.Unlock()
+	if err := c.sendOnlineLocked(context.Background()); err != nil {
+		log.Printf("could not announce presence: %v", err)
+	}
+}
+
+func (c *Client) sendOnlineLocked(ctx context.Context) error {
+	state := types.PresenceUnavailable
+	if c.online {
+		state = types.PresenceAvailable
+	}
+	if c.sendPresence != nil {
+		return c.sendPresence(ctx, state)
+	}
+	return c.wa.SendPresence(ctx, state)
+}
 
 // chatPresenceData resolves group typing names from local caches only. These
 // frequent, transient events must not fetch group rosters or create chat rows.

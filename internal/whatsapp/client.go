@@ -73,6 +73,10 @@ type Client struct {
 	reactionBackfilling atomic.Bool
 	resolveLinkPreview  func(context.Context, string) (model.LinkPreview, error)
 	mediaRetries        map[types.MessageID]*mediaRetryWaiter
+	// online is whether somebody has a client in front of them. presenceMu is
+	// held while it is sent, so the last change is also the last one sent.
+	presenceMu sync.Mutex
+	online     bool
 
 	// These hooks keep the expired-media recovery path deterministic in tests.
 	// Production clients leave them nil and use the whatsmeow methods below.
@@ -93,6 +97,8 @@ type Client struct {
 	prepareClient func(*whatsmeow.Client)
 	fetchAppState func(context.Context, appstate.WAPatchName, bool, bool) error
 	sendAppState  func(context.Context, appstate.PatchInfo) error
+	// sendPresence is whatsmeow's own when nil.
+	sendPresence func(context.Context, types.Presence) error
 	// lookupIdentity answers with a user's other address. It stands in for
 	// whatsmeow's mapping table, which a test has no way to populate.
 	lookupIdentity func(context.Context, types.JID) types.JID

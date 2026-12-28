@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 
 	"encoding/hex"
@@ -50,6 +51,11 @@ type Service struct {
 	// notifier is the one the daemon posts notifications with, so that a
 	// desktop client can hold it. Nil until the daemon sets it.
 	notifier notify.Notifier
+
+	// online holds the connections whose client is in front of somebody,
+	// each with what stops watching for it to close. See setOnline.
+	onlineMu sync.Mutex
+	online   map[context.Context]func() bool
 }
 
 // UseNotifier tells the service which notifier the daemon posts with, so
@@ -73,6 +79,34 @@ func (s *Service) presentNotifications(ctx context.Context) (map[string]bool, er
 		}
 	}
 	return map[string]bool{"presenting": s.notifier.Presents()}, nil
+}
+
+// setOnline keeps the account online while any client says somebody is at it.
+// ctx is the asking connection's, so a client that closes or crashes lets go
+// by itself instead of keeping the phone's notifications off.
+func (s *Service) setOnline(ctx context.Context, online bool) error {
+	setter, ok := s.gateway.(gateway.OnlineSetter)
+	if !ok {
+		return gateway.ErrUnavailable
+	}
+	s.onlineMu.Lock()
+	defer s.onlineMu.Unlock()
+	was := len(s.online) > 0
+	stop, held := s.online[ctx]
+	switch {
+	case online && !held:
+		if s.online == nil {
+			s.online = make(map[context.Context]func() bool)
+		}
+		s.online[ctx] = context.AfterFunc(ctx, func() { _ = s.setOnline(ctx, false) })
+	case !online && held:
+		stop()
+		delete(s.online, ctx)
+	}
+	if is := len(s.online) > 0; is != was {
+		return setter.SetOnline(context.WithoutCancel(ctx), is)
+	}
+	return nil
 }
 
 // OnShutdownRequest gives the service a way to end the daemon it belongs to.
@@ -1544,6 +1578,17 @@ func (s *Service) handle(ctx context.Context, method string, raw json.RawMessage
 			return nil, err
 		}
 		return okResult(), s.gateway.SetTyping(ctx, p.ChatJID, p.Typing)
+	case "presence.set":
+		var p struct {
+			Online *bool `json:"online"`
+		}
+		if err := decode(raw, &p); err != nil {
+			return nil, err
+		}
+		if p.Online == nil {
+			return nil, errors.New("online is required")
+		}
+		return okResult(), s.setOnline(ctx, *p.Online)
 	case "contact.presence.subscribe":
 		var p presenceParams
 		if err := decode(raw, &p); err != nil {

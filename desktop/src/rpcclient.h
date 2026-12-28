@@ -38,6 +38,7 @@ class RpcClient final : public QObject
     Q_PROPERTY(QAbstractItemModel *messages READ messages CONSTANT)
     Q_PROPERTY(QVariantMap selectedChat READ selectedChat NOTIFY selectedChatChanged)
     Q_PROPERTY(bool conversationActive READ conversationActive WRITE setConversationActive NOTIFY conversationActiveChanged)
+    Q_PROPERTY(bool inForeground READ inForeground WRITE setInForeground NOTIFY inForegroundChanged)
     Q_PROPERTY(QVariantMap selectedPresence READ selectedPresence NOTIFY selectedPresenceChanged)
     Q_PROPERTY(QVariantMap chatInfo READ chatInfo NOTIFY chatInfoChanged)
     Q_PROPERTY(QVariantMap groupInfo READ groupInfo NOTIFY groupInfoChanged)
@@ -375,6 +376,8 @@ public:
     Q_INVOKABLE void editMessage(const QString &messageId, const QString &text, const QString &token = {});
     bool conversationActive() const { return m_conversationActive; }
     void setConversationActive(bool active);
+    bool inForeground() const { return m_inForeground; }
+    void setInForeground(bool foreground);
     Q_INVOKABLE void deleteMessage(const QString &messageId, const QString &senderJid = {});
     Q_INVOKABLE void reactMessage(const QString &messageId, const QString &senderJid, const QString &reaction);
     Q_INVOKABLE void pinMessage(const QString &messageId, const QString &senderJid, int durationSeconds);
@@ -442,6 +445,7 @@ public:
 
 signals:
     void conversationActiveChanged();
+    void inForegroundChanged();
     void messageEditFinished(const QString &token, const QString &profile, const QString &chat,
                              const QString &messageId, bool success, const QString &error);
     void daemonConnectedChanged();
@@ -574,6 +578,7 @@ private:
     void processLine(const QByteArray &line);
     void processEvent(const QString &name, const QJsonValue &data);
     bool clearChatPresence();
+    void reportForeground();
     bool updateGroupChatPresence(const QJsonObject &payload);
     bool removeGroupChatPresence(const QString &sender);
     void setBusy(bool value);
@@ -657,6 +662,10 @@ private:
     // to its actual foreground conversation visibility.
     bool m_conversationActive = true;
     bool m_deferredReadPage = false;
+    // Whether the reader is at the window, and whether the daemon is being
+    // told. The account appears online only then.
+    bool m_inForeground = false;
+    bool m_reportingForeground = false;
     QSet<QString> m_documentDownloads;
     QVariantMap m_selectedPresence;
     QVariantMap m_chatInfo;

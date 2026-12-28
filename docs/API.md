@@ -419,6 +419,7 @@ The sticker fields are display metadata, not upload paths accepted from a peer.
 | `chat.pin` / `chat.mute` / `chat.archive` / `chat.set_read` | `chat_jid`, `value` | Change synchronized chat state |
 | `chat.read` | `chat_jid`, `sender_jid`, `message_ids`, `timestamp` | Send receipts and clear local unread state |
 | `chat.typing` | `chat_jid`, `typing` | Set composing/paused presence |
+| `presence.set` | `online` | Appear online until this connection closes or sends `false`. The account is online while any connection asks for it, and WhatsApp sends the phone no push notifications meanwhile, so send `false` when nobody is looking |
 | `chat.avatar` | `chat_jid` | Fetch/cache avatar and return its path |
 | `chat.export` | `chat_jid`, `path`, optional `replace` | Write the conversation to an absolute path, owner-only. An existing file is kept and the call fails unless `replace` is true; the desktop passes it after its save dialog has asked. |
 | `statuses.list` | `{}` | Active (last 24 hours) status stories grouped by sender; each group contains resolved identity fields and chronologically ordered `items` |

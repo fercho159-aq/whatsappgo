@@ -41,6 +41,7 @@ int main(int argc, char **argv)
         return testFatal("could not listen on the socket", socketPath + QStringLiteral(": ") + server.errorString());
 
     bool subscribed = false;
+    QList<bool> reportedOnline;
     bool onlineSeen = false;
     bool typingSeen = false;
     bool offlineSeen = false;
@@ -65,6 +66,9 @@ int main(int argc, char **argv)
                                          {QStringLiteral("logged_in"), true}};
                 } else if (method == QStringLiteral("chats.list")) {
                     result = QJsonArray{};
+                } else if (method == QStringLiteral("presence.set")) {
+                    reportedOnline << request.value(QStringLiteral("params")).toObject()
+                                          .value(QStringLiteral("online")).toBool();
                 } else if (method == QStringLiteral("messages.list")) {
                     result = QJsonObject{{QStringLiteral("messages"), QJsonArray{}},
                                          {QStringLiteral("has_more"), false}};
@@ -215,6 +219,24 @@ int main(int argc, char **argv)
         return testFatal("typing survived closing the selected chat");
     client.openChat(QStringLiteral("alice@lid"), QStringLiteral("Alice"));
     settle(30);
+    // The account is online only while the window is in front, or the phone
+    // gets no notifications. Quick changes must end on the last one.
+    if (!reportedOnline.isEmpty())
+        return testFatal("a window never brought to the front reported itself online");
+    subscribed = false;
+    client.setInForeground(true);
+    settle(50);
+    if (reportedOnline != QList<bool>{true} || !subscribed)
+        return testFatal("coming to the front did not go online and follow the open contact again");
+    composing();
+    client.setInForeground(false);
+    if (!client.selectedPresence().isEmpty())
+        return testFatal("a contact still looks online after this window stopped hearing about them");
+    client.setInForeground(true);
+    client.setInForeground(false);
+    settle(50);
+    if (reportedOnline.size() < 2 || reportedOnline.last())
+        return testFatal("leaving the front did not end offline");
     composing();
     eventSocket->write(eventLine(QStringLiteral("connection.changed"),
                                 {{QStringLiteral("state"), QStringLiteral("disconnected")},

@@ -42,6 +42,14 @@ ApplicationWindow {
                && window.activeSection === "chats" && !window.statusViewerRequested
                && !chatMediaViewer.previewActive && !videoOverlay.active
     }
+    // The application rather than this window, so a dialog of its own in front
+    // still counts.
+    Binding {
+        target: backend
+        property: "inForeground"
+        value: Qt.application.state === Qt.ApplicationActive && window.visible
+               && window.visibility !== Window.Minimized
+    }
     property string transientNotice: ""
     readonly property string bugReportUrl: "https://github.com/shukiv/whatsappgo/issues"
     property var openBugReportUrl: function(url) { return backend.openExternally(url) }

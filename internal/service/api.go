@@ -103,6 +103,7 @@ var apiMethods = []MethodDescription{
 	method("chat.set_read", "Mark a chat read or unread across linked devices", true, map[string]any{"chat_jid": "123@lid", "value": true}),
 	method("chat.read", "Send receipts and clear the local unread count", true, map[string]any{"chat_jid": "123@lid", "sender_jid": "456@lid", "message_ids": []string{"MESSAGE_ID"}, "timestamp": 0}),
 	method("chat.typing", "Set composing or paused presence", true, map[string]any{"chat_jid": "123@lid", "typing": true}),
+	method("presence.set", "Appear online until this connection closes or says otherwise; the phone gets no push notifications meanwhile", true, map[string]any{"online": true}),
 	method("contact.presence.subscribe", "Subscribe to a contact's online and last-seen updates", true, map[string]any{"chat_jid": "123@lid"}),
 	method("chat.avatar", "Fetch and cache a chat avatar", true, map[string]any{"chat_jid": "123@lid", "refresh": false}),
 	method("statuses.list", "List active status stories grouped by sender", false, nil),

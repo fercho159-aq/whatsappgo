@@ -79,7 +79,7 @@ func run(profile, socket string) error {
 	// terminal also says where the mouse moves, for the bubble under it to
 	// offer a reply.
 	program := tea.NewProgram(newApp(ctx, connection, profile),
-		tea.WithAltScreen(), tea.WithMouseAllMotion(), tea.WithFilter(stillHover), tea.WithContext(ctx))
+		tea.WithAltScreen(), tea.WithMouseAllMotion(), tea.WithReportFocus(), tea.WithFilter(stillHover), tea.WithContext(ctx))
 	return layingOutOurselves(os.Stdout, func() error {
 		return consoleMouse(os.Getenv("TERM"), program.Send, func() error {
 			final, err := program.Run()

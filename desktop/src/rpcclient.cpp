@@ -368,6 +368,8 @@ RpcClient::RpcClient(const QString &initialProfile, const QString &initialChat, 
             if (error.isEmpty())
                 m_sendMediaTakesPreview = VideoPreview::sendMediaTakesPreview(result);
         }, OnFailure::StayQuiet);
+        if (m_inForeground)
+            reportForeground();
         refreshStatus();
         refreshLocalSettings();
         refreshChats();
@@ -5328,6 +5330,42 @@ void RpcClient::setConversationActive(bool active)
     emit conversationActiveChanged();
     if (active && m_deferredReadPage && !m_openingMessages)
         acknowledgeOpenConversation();
+}
+
+void RpcClient::setInForeground(bool foreground)
+{
+    if (m_inForeground == foreground) return;
+    m_inForeground = foreground;
+    emit inForegroundChanged();
+    // Nobody says when the contact leaves while this account is offline.
+    if (!foreground && (clearChatPresence() || !m_selectedPresence.isEmpty())) {
+        m_selectedPresence.clear();
+        emit selectedPresenceChanged();
+    }
+    reportForeground();
+}
+
+// reportForeground has the account appear online only while the window is in
+// front: WhatsApp sends the phone no notifications while a linked device is
+// online. One request at a time, because the daemon answers them in any order.
+void RpcClient::reportForeground()
+{
+    if (m_reportingForeground || !daemonConnected()) return;
+    m_reportingForeground = true;
+    const bool reported = m_inForeground;
+    sendRequest(QStringLiteral("presence.set"), {{QStringLiteral("online"), reported}},
+                [this, reported](const QJsonValue &, const QJsonObject &) {
+                    m_reportingForeground = false;
+                    if (m_inForeground != reported) {
+                        reportForeground();
+                        return;
+                    }
+                    const auto jid = m_selectedChat.value(QStringLiteral("jid")).toString();
+                    if (reported && daemonConnected() && !jid.isEmpty() && !jid.endsWith(QStringLiteral("@g.us"))
+                            && !jid.endsWith(QStringLiteral("@broadcast")) && !jid.endsWith(QStringLiteral("@newsletter")))
+                        sendRequest(QStringLiteral("contact.presence.subscribe"), {{QStringLiteral("chat_jid"), jid}},
+                                    {}, OnFailure::StayQuiet);
+                }, OnFailure::StayQuiet);
 }
 
 void RpcClient::acknowledgeOpenConversation()

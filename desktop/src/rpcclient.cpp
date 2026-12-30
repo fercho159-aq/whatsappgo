@@ -3747,6 +3747,58 @@ void RpcClient::sendPreparedAttachment(const QString &localUrl, const QString &c
     });
 }
 
+void RpcClient::sendQuickReply(const QString &profile, const QString &chatJid, QVariantList files, QStringList texts,
+                               std::function<void(const QString &)> done, bool started)
+{
+    if (files.isEmpty() && texts.isEmpty()) {
+        done({});
+        return;
+    }
+    QString method = QStringLiteral("message.send");
+    QJsonObject params{{QStringLiteral("chat_jid"), chatJid}};
+    QString path;
+    if (!files.isEmpty()) {
+        const auto file = files.takeFirst().toMap();
+        method = QStringLiteral("message.send_media");
+        path = file.value(QStringLiteral("path")).toString();
+        params.insert(QStringLiteral("path"), path);
+        params.insert(QStringLiteral("document"), file.value(QStringLiteral("document")).toBool());
+    } else {
+        params.insert(QStringLiteral("text"), texts.takeFirst());
+    }
+    const auto post = [this, profile, chatJid, files, texts, done, started, method](const QJsonObject &request) {
+        const auto next = [this, profile, chatJid, files, texts, done, started](const QJsonValue &, const QJsonObject &error) {
+            if (error.isEmpty()) {
+                sendQuickReply(profile, chatJid, files, texts, done, true);
+                return;
+            }
+            const auto reason = error.value(QStringLiteral("message")).toString(tr("Request failed."));
+            done(started ? tr("Only part of the quick reply was sent. %1").arg(reason) : reason);
+        };
+        // Not sendDurableRequest: it follows the open account, and another one
+        // may have been opened since the click.
+        auto *monitor = m_profileMonitors.value(profile);
+        if (monitor != nullptr && monitor->connected())
+            monitor->request(method, request, next);
+        else if (profile == m_profile)
+            sendRequest(method, request, next, OnFailure::StayQuiet);
+        else
+            next({}, {{QStringLiteral("message"), tr("The background service is not connected yet.")}});
+    };
+    if (!path.isEmpty() && !params.value(QStringLiteral("document")).toBool() && m_sendMediaTakesPreview
+        && QMimeDatabase().mimeTypeForFile(path).name().startsWith(QStringLiteral("video/"))) {
+        VideoPreview::inspect(path, this, [post, params](const VideoPreview::Result &result) {
+            auto request = params;
+            const auto fields = VideoPreview::requestFields(result);
+            for (auto field = fields.begin(); field != fields.end(); ++field)
+                request.insert(field.key(), field.value());
+            post(request);
+        });
+        return;
+    }
+    post(params);
+}
+
 void RpcClient::sendVoice(const QString &localUrl, const QString &chatJid, const QString &recordingProfile, const QString &replyTo)
 {
     // Completion can arrive after navigation. Never infer a recipient or an

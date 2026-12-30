@@ -175,6 +175,8 @@ qt_add_qml_module(whatsappgo
         src/videoposters.h
         src/stickermaker.cpp
         src/stickermaker.h
+        src/quickreplies.cpp
+        src/quickreplies.h
         src/composertext.cpp
         src/composertext.h
         src/composermentions.cpp
@@ -207,6 +209,7 @@ qt_add_qml_module(whatsappgo
         qml/StatusPage.qml
         qml/StatusViewer.qml
         qml/ComposerLinkPreview.qml
+        qml/QuickReplyBar.qml
         qml/NewChatPane.qml
         qml/MessageDelegate.qml
         qml/DocumentCard.qml
@@ -624,6 +627,23 @@ if(BUILD_TESTING)
     target_link_libraries(unified-inbox-test PRIVATE Qt6::Core Qt6::Gui Qt6::Network)
     add_test(NAME desktop-unified-inbox COMMAND unified-inbox-test)
     set_tests_properties(desktop-unified-inbox PROPERTIES TIMEOUT 60)
+    qt_add_executable(quick-replies-test
+        tests/QuickReplies.cpp
+        src/quickreplies.cpp
+        src/quickreplies.h
+        src/messagemodel.cpp
+        src/messagemodel.h
+        src/profilemonitor.cpp
+        src/profilemonitor.h
+        src/rpcclient.cpp
+        src/rpcclient.h
+        src/updateinstaller.cpp
+        src/updateinstaller.h
+    )
+    target_include_directories(quick-replies-test PRIVATE src)
+    target_link_libraries(quick-replies-test PRIVATE Qt6::Core Qt6::Gui Qt6::Network Qt6::Qml)
+    add_test(NAME desktop-quick-replies COMMAND quick-replies-test)
+    set_tests_properties(desktop-quick-replies PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 60)
     qt_add_executable(video-send-test
         tests/VideoSend.cpp
         src/messagemodel.cpp
@@ -643,7 +663,7 @@ if(BUILD_TESTING)
     foreach(rpc_target pairing-auto-start-test presence-updates-test update-flow-test
             chat-list-updates-test conversation-updates-test notification-routing-test
             backend-probe-test link-preview-upgrade-test profile-display-names-test
-            video-send-test unified-inbox-test)
+            quick-replies-test video-send-test unified-inbox-test)
         target_sources(${rpc_target} PRIVATE src/photoquality.cpp src/photoquality.h
             src/videopreview.cpp src/videopreview.h)
         target_link_libraries(${rpc_target} PRIVATE Qt6::Multimedia)

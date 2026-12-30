@@ -3076,6 +3076,13 @@ ApplicationWindow {
                             onDismissed: backend.clearComposerLinkPreview()
                         }
 
+                        QuickReplyBar {
+                            Layout.fillWidth: true
+                            visible: replies.available && !window.selectedIsChannel
+                            client: backend
+                            replies: QuickReplies { source: settingsPane.quickRepliesSource }
+                        }
+
                         // What this conversation still owes. A message waiting
                         // to go is invisible everywhere else - it is in no
                         // conversation yet - so the only place it can be seen

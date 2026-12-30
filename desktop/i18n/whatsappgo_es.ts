@@ -4830,6 +4830,32 @@
     </message>
 </context>
 <context>
+    <name>QuickReplies</name>
+    <message>
+        <source>Could not read the quick replies from the CRM.</source>
+        <translation>No se pudieron leer las respuestas rápidas del CRM.</translation>
+    </message>
+    <message>
+        <source>Nothing was sent: could not download %1 from the CRM.</source>
+        <translation>No se envió nada: no se pudo descargar %1 del CRM.</translation>
+    </message>
+</context>
+<context>
+    <name>QuickReplyBar</name>
+    <message>
+        <source>Quick replies</source>
+        <translation>Respuestas rápidas</translation>
+    </message>
+    <message>
+        <source>Sending…</source>
+        <translation>Enviando…</translation>
+    </message>
+    <message>
+        <source>English sends the PDF and the text, without videos.</source>
+        <translation>En inglés se manda PDF y texto, sin videos.</translation>
+    </message>
+</context>
+<context>
     <name>ReadReceipt</name>
     <message>
         <source>Read</source>
@@ -5184,6 +5210,10 @@
     <message>
         <source>The attachment is no longer available.</source>
         <translation>El archivo adjunto ya no está disponible.</translation>
+    </message>
+    <message>
+        <source>Only part of the quick reply was sent. %1</source>
+        <translation>Solo se envió una parte de la respuesta rápida. %1</translation>
     </message>
     <message>
         <source>Choose a message and enter some text.</source>
@@ -5938,6 +5968,14 @@
     <message>
         <source>Standard resizes JPEG/PNG photos to at most 1600 px; HD to 3840 px. Converted photos use JPEG with a white background. Original sends unchanged bytes, including metadata. Applies to this desktop, including pasted images. Documents, animations and videos stay unchanged.</source>
         <translation>Estándar reduce las fotos JPEG/PNG a un máximo de 1600 px; HD, a 3840 px. Las fotos convertidas usan JPEG con fondo blanco. Original envía los bytes sin cambios, incluidos los metadatos. Se aplica a este escritorio, incluidas las imágenes pegadas. Los documentos, las animaciones y los videos no cambian.</translation>
+    </message>
+    <message>
+        <source>Quick replies: CRM address (https://…)</source>
+        <translation>Respuestas rápidas: dirección del CRM (https://…)</translation>
+    </message>
+    <message>
+        <source>Shows the CRM&apos;s quick replies above the message field, in every account. Edit them in the CRM. Leave empty to hide them.</source>
+        <translation>Muestra las respuestas rápidas del CRM arriba del campo de mensaje, en todas las cuentas. Se editan en el CRM. Déjalo vacío para ocultarlas.</translation>
     </message>
     <message>
         <source>Spell check</source>

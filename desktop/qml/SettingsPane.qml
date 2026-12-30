@@ -52,6 +52,7 @@ ColumnLayout {
     readonly property alias replaceEmoticons: composerSettings.replaceEmoticons
     readonly property alias photoQuality: composerSettings.photoQuality
     readonly property alias spellChecking: composerSettings.spellChecking
+    readonly property alias quickRepliesSource: composerSettings.quickRepliesSource
     readonly property alias spellLanguage: composerSettings.spellLanguage
     property var spellingDictionaries: []
     property string spellingError: ""
@@ -68,6 +69,8 @@ ColumnLayout {
         property string photoQuality: "original"
         property bool spellChecking: false
         property string spellLanguage: "en_US"
+        // The CRM quick replies are read from. Shared by every account.
+        property string quickRepliesSource: ""
     }
 
     signal logoutRequested()
@@ -891,6 +894,26 @@ ColumnLayout {
                     Layout.leftMargin: Theme.spacingLarge
                     Layout.rightMargin: Theme.spacingLarge
                     text: qsTr("Standard resizes JPEG/PNG photos to at most 1600 px; HD to 3840 px. Converted photos use JPEG with a white background. Original sends unchanged bytes, including metadata. Applies to this desktop, including pasted images. Documents, animations and videos stay unchanged.")
+                    color: Theme.textMuted
+                    font.pixelSize: Theme.fontSmall
+                    wrapMode: Text.Wrap
+                }
+                DialogTextField {
+                    objectName: "settingsQuickRepliesSource"
+                    Layout.fillWidth: true
+                    Layout.leftMargin: Theme.spacingLarge
+                    Layout.rightMargin: Theme.spacingLarge
+                    Layout.topMargin: Theme.spacingLarge
+                    placeholderText: qsTr("Quick replies: CRM address (https://…)")
+                    text: composerSettings.quickRepliesSource
+                    onEditingFinished: composerSettings.quickRepliesSource = text.trim()
+                }
+                Label {
+                    Layout.fillWidth: true
+                    Layout.leftMargin: Theme.spacingLarge
+                    Layout.rightMargin: Theme.spacingLarge
+                    Layout.topMargin: Theme.spacingSmall
+                    text: qsTr("Shows the CRM's quick replies above the message field, in every account. Edit them in the CRM. Leave empty to hide them.")
                     color: Theme.textMuted
                     font.pixelSize: Theme.fontSmall
                     wrapMode: Text.Wrap

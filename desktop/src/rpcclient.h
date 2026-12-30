@@ -373,6 +373,11 @@ public:
     Q_INVOKABLE void requestLinkPreview(const QString &text);
     Q_INVOKABLE void clearComposerLinkPreview();
     Q_INVOKABLE void sendFile(const QString &localUrl, const QString &caption = {}, const QString &replyTo = {}, bool document = false, const QString &photoQuality = QStringLiteral("original"));
+    // Files ({path, document}) and then texts, one after another, all from the
+    // given account to the given chat whatever is open by then. done gets what
+    // went wrong, or nothing.
+    void sendQuickReply(const QString &profile, const QString &chatJid, QVariantList files, QStringList texts,
+                        std::function<void(const QString &)> done, bool started = false);
     Q_INVOKABLE void sendVoice(const QString &localUrl, const QString &chatJid, const QString &recordingProfile, const QString &replyTo = {});
     Q_INVOKABLE void editMessage(const QString &messageId, const QString &text, const QString &token = {});
     bool conversationActive() const { return m_conversationActive; }

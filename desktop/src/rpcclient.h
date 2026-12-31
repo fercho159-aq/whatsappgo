@@ -345,6 +345,8 @@ public:
     // when it returns true; it stays where it is when it does not.
     Q_INVOKABLE bool installUpdate();
     Q_INVOKABLE bool updateInstallable() const;
+    // Stops the daemons for good: none is started again by this process.
+    void stopOwnedBackends();
     QVariantMap updateStatus() const { return m_updateStatus; }
     bool checkingForUpdates() const { return m_checkingForUpdates; }
 
@@ -624,7 +626,6 @@ private:
     QString socketPath() const;
     void startBackendForProfile(const QString &profile);
     void ensureProfileMonitor(const QString &profile);
-    void stopOwnedBackends();
 
     QLocalSocket m_socket;
     QTimer m_reconnectTimer;

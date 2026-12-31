@@ -8,11 +8,9 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
-	"runtime"
 	"syscall"
 	"time"
 
-	"github.com/shukiv/whatsappgo/internal/bugreport"
 	"github.com/shukiv/whatsappgo/internal/config"
 	"github.com/shukiv/whatsappgo/internal/events"
 	"github.com/shukiv/whatsappgo/internal/mediastore"
@@ -22,7 +20,6 @@ import (
 	"github.com/shukiv/whatsappgo/internal/rpc"
 	"github.com/shukiv/whatsappgo/internal/service"
 	"github.com/shukiv/whatsappgo/internal/store"
-	"github.com/shukiv/whatsappgo/internal/updates"
 	"github.com/shukiv/whatsappgo/internal/whatsapp"
 )
 
@@ -177,19 +174,8 @@ func run(socketOverride, profile string, desktopNotifications, exitWithParent bo
 	app.OwnProfile(paths)
 	app.OnShutdownRequest(stop)
 	app.UseNotifier(notifier)
-	// Look for a newer release now and every few hours after that. Nothing is
-	// downloaded here: the desktop is told what exists and the reader decides.
-	app.WatchForUpdates(ctx, updates.Interval, func(ctx context.Context) (updates.Release, error) {
-		return updates.Latest(ctx, nil, "", bugreport.Repository)
-	})
-	// Downloading is a separate decision, taken by the reader. The artifact
-	// lands in the cache directory, which is the right place for a file that
-	// can be fetched again.
-	app.AllowUpdateDownloads(func(ctx context.Context, release updates.Release,
-		progress func(received, total int64)) (string, error) {
-		downloader := updates.Downloader{Dir: filepath.Join(paths.CacheDir, "updates")}
-		return downloader.Fetch(ctx, release, runtime.GOOS, runtime.GOARCH, progress)
-	})
+	// No update check: upstream releases lack this build's changes, so new
+	// versions of it are handed out by its publisher.
 	// Messages written for later go out from here. Nothing sends them while
 	// the daemon is not running, so one that came due meanwhile goes on the
 	// first sweep, late rather than never.

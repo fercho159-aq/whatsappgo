@@ -132,13 +132,9 @@ ColumnLayout {
     }
 
     // A build that was not stamped with a release version is somebody's own,
-    // and it is never behind a release - the daemon compares the same way. A
-    // working copy is stamped with its commit instead, which is worth showing
-    // but is not a version to compare. Saying so is more use than "up to date".
+    // stamped with its commit instead, which is worth showing.
     readonly property bool stampedBuild:
         /^v?\d+\.\d+(\.\d+)?([-+].*)?$/.test(String(backend.updateStatus.current || ""))
-    readonly property bool updateBusy: backend.updateStatus.downloading === true
-    readonly property bool updateReady: String(backend.updateStatus.downloaded || "") !== ""
     readonly property string versionText: {
         const current = String(backend.updateStatus.current || "")
         if (root.stampedBuild)
@@ -146,46 +142,6 @@ ColumnLayout {
         return current === "" || current === "dev"
             ? qsTr("WhatsAppGo, built from source")
             : qsTr("WhatsAppGo, built from source (%1)").arg(current)
-    }
-    readonly property string updateText: {
-        const status = backend.updateStatus
-        if (String(status.error || "") !== "")
-            return String(status.error)
-        if (root.updateBusy)
-            return qsTr("Downloading version %1…").arg(String(status.latest || ""))
-        if (root.updateReady)
-            return qsTr("Version %1 is downloaded and ready to install.").arg(String(status.latest || ""))
-        if (status.available === true)
-            return qsTr("Version %1 is out.").arg(String(status.latest || ""))
-        if (!root.stampedBuild)
-            return qsTr("A build from source is not compared against the releases.")
-        if (String(status.checked_at || "") === "")
-            return qsTr("Not checked yet.")
-        return qsTr("This is the newest release.")
-    }
-    readonly property string updateButtonText: {
-        if (root.updateBusy)
-            return qsTr("Downloading…")
-        if (root.updateReady)
-            return qsTr("Install and restart")
-        if (backend.updateStatus.available === true)
-            return backend.updateInstallable() ? qsTr("Download the update") : qsTr("Open the release page")
-        return qsTr("Check for updates")
-    }
-
-    function updateAction() {
-        if (root.updateReady) {
-            backend.installUpdate()
-            return
-        }
-        if (backend.updateStatus.available === true) {
-            if (backend.updateInstallable())
-                backend.downloadUpdate()
-            else
-                backend.openReleasePage()
-            return
-        }
-        backend.checkForUpdates()
     }
 
     readonly property var privacyRows: [
@@ -1124,7 +1080,7 @@ ColumnLayout {
                 }
             }
 
-            // Help: what this copy is, and whether a newer one exists.
+            // Help: what this copy is.
             ColumnLayout {
                 Layout.fillWidth: true
                 Layout.margins: Theme.spacingLarge
@@ -1139,78 +1095,6 @@ ColumnLayout {
                     font.pixelSize: 15
                     wrapMode: Text.WordWrap
                 }
-                Label {
-                    objectName: "settingsUpdateStatusLabel"
-                    Layout.fillWidth: true
-                    text: root.updateText
-                    color: Theme.textMuted
-                    font.pixelSize: Theme.fontSmall
-                    wrapMode: Text.WordWrap
-                }
-
-                RowLayout {
-                    Layout.fillWidth: true
-                    Layout.topMargin: 4
-                    spacing: 8
-
-                    AbstractButton {
-                        id: updateButton
-                        objectName: "settingsUpdateButton"
-                        implicitWidth: updateButtonLabel.implicitWidth + 36
-                        implicitHeight: 36
-                        enabled: !root.updateBusy
-                        Accessible.name: updateButtonLabel.text
-                        onClicked: root.updateAction()
-                        background: Rectangle {
-                            radius: Theme.radiusSmall
-                            color: !updateButton.enabled ? Theme.surfaceMuted
-                                : updateButton.hovered ? Qt.darker(Theme.primary, 1.1) : Theme.primary
-                            // Outside the button: a ring inside a primary fill would not show.
-                            Rectangle {
-                                anchors.fill: parent
-                                anchors.margins: -3
-                                radius: parent.radius + 3
-                                color: "transparent"
-                                border.width: 2
-                                border.color: Theme.primary
-                                visible: updateButton.visualFocus
-                            }
-                        }
-                        contentItem: Label {
-                            id: updateButtonLabel
-                            text: root.updateButtonText
-                            color: updateButton.enabled ? Theme.primaryText : Theme.textMuted
-                            font.pixelSize: Theme.fontControl
-                            horizontalAlignment: Text.AlignHCenter
-                            verticalAlignment: Text.AlignVCenter
-                        }
-                    }
-
-                    AbstractButton {
-                        id: releasePageButton
-                        objectName: "settingsReleasePageButton"
-                        visible: String(backend.updateStatus.url || "") !== ""
-                        implicitWidth: releasePageLabel.implicitWidth + 32
-                        implicitHeight: 36
-                        Accessible.name: releasePageLabel.text
-                        onClicked: backend.openReleasePage()
-                        background: Rectangle {
-                            radius: Theme.radiusSmall
-                            color: releasePageButton.down ? Theme.pressedRow : releasePageButton.hovered ? Theme.hoverRow : "transparent"
-                            border.color: releasePageButton.visualFocus ? Theme.primary : Theme.border
-                            border.width: releasePageButton.visualFocus ? 2 : 1
-                        }
-                        contentItem: Label {
-                            id: releasePageLabel
-                            text: qsTr("What is new")
-                            color: Theme.text
-                            font.pixelSize: Theme.fontControl
-                            horizontalAlignment: Text.AlignHCenter
-                            verticalAlignment: Text.AlignVCenter
-                        }
-                    }
-                }
-
                 SettingsCard {
                     Layout.leftMargin: 0
                     Layout.rightMargin: 0

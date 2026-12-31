@@ -7,6 +7,7 @@
 #include "macwindow.h"
 #endif
 #include "lucideprovider.h"
+#include "retirement.h"
 #include "uninstall.h"
 #include "stickeranimation.h"
 #include "gifcatalog.h"
@@ -475,7 +476,7 @@ int main(int argc, char *argv[])
     parser.addOption(videoDownloadTestOption);
     QCommandLineOption bugReportTestOption(QStringLiteral("bug-report-test"), QStringLiteral("Verify report-a-problem actions open GitHub issues directly"));
     parser.addOption(bugReportTestOption);
-    QCommandLineOption updateSettingsTestOption(QStringLiteral("update-settings-test"), QStringLiteral("Verify the Help page reports the version and offers the update button"));
+    QCommandLineOption updateSettingsTestOption(QStringLiteral("update-settings-test"), QStringLiteral("Verify the Help page reports the version"));
     parser.addOption(updateSettingsTestOption);
     QCommandLineOption composerDraftTestOption(QStringLiteral("composer-draft-test"), QStringLiteral("Verify a draft and the message it replies to stay with their own conversation"));
     parser.addOption(composerDraftTestOption);
@@ -528,6 +529,10 @@ int main(int argc, char *argv[])
     parser.addOption(uninstallYesOption);
     QCommandLineOption keepAccountsOption(QStringLiteral("keep-accounts"), QStringLiteral("With --uninstall, leave the accounts and their message history in place"));
     parser.addOption(keepAccountsOption);
+    // Started by the window's own uninstall button as it closes.
+    QCommandLineOption uninstallAfterExitOption(QStringLiteral("uninstall-after-exit"));
+    uninstallAfterExitOption.setFlags(QCommandLineOption::HiddenFromHelp);
+    parser.addOption(uninstallAfterExitOption);
     parser.process(app);
 
     // Removing the program is answered before anything is built: no window, no
@@ -781,6 +786,11 @@ int main(int argc, char *argv[])
         if (appTranslator.load(QLocale(), QStringLiteral("whatsappgo"), QStringLiteral("_"), QStringLiteral(":/i18n")))
             QCoreApplication::installTranslator(&appTranslator);
     }
+
+    // Here rather than beside --uninstall: this one speaks to the reader in a
+    // window, so it needs the translations.
+    if (parser.isSet(uninstallAfterExitOption))
+        return uninstallAfterExit();
 
     // Automated runs keep the per-account monitors off, because each one opens
     // a socket and can start a daemon. An explicit setting wins, so the paths
@@ -1108,9 +1118,12 @@ int main(int argc, char *argv[])
             }
         }
     } parkedRowSweeper{&app};
+    Retirement retirement;
+    QObject::connect(&retirement, &Retirement::stopRequested, &backend, &RpcClient::stopOwnedBackends);
     QQmlApplicationEngine engine;
     engine.addImageProvider(QStringLiteral("lucide"), new LucideProvider);
     engine.rootContext()->setContextProperty(QStringLiteral("backend"), &backend);
+    engine.rootContext()->setContextProperty(QStringLiteral("retirement"), &retirement);
     QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed, &app,
                      [] { QCoreApplication::exit(EXIT_FAILURE); }, Qt::QueuedConnection);
     engine.loadFromModule(QStringLiteral("org.whatsappgo"), QStringLiteral("Main"));
@@ -6039,29 +6052,11 @@ QtObject {
         QCoreApplication::processEvents();
 
         auto *version = root->findChild<QObject *>(QStringLiteral("settingsVersionLabel"));
-        auto *state = root->findChild<QObject *>(QStringLiteral("settingsUpdateStatusLabel"));
-        auto *button = qobject_cast<QQuickItem *>(root->findChild<QObject *>(QStringLiteral("settingsUpdateButton")));
-        if (version == nullptr || state == nullptr || button == nullptr)
+        if (version == nullptr)
             return WHATSAPPGO_TEST_FAILURE();
-        // The page names the build rather than leaving the reader guessing,
-        // and the button is a pointer target rather than a line of text.
+        // The page names the build rather than leaving the reader guessing.
         if (!version->property("text").toString().contains(QStringLiteral("WhatsAppGo")))
             return WHATSAPPGO_TEST_FAILURE();
-        if (state->property("text").toString().isEmpty())
-            return WHATSAPPGO_TEST_FAILURE();
-        if (button->height() < 36 || button->width() < 80)
-            return WHATSAPPGO_TEST_FAILURE();
-
-        // With no daemon there is nothing newer to install, so the button is
-        // the one that goes and looks.
-        auto *buttonLabel = root->findChild<QObject *>(QStringLiteral("settingsUpdateButton"));
-        if (buttonLabel == nullptr)
-            return WHATSAPPGO_TEST_FAILURE();
-        if (!pane->property("updateButtonText").toString().contains(QStringLiteral("Check")))
-            return WHATSAPPGO_TEST_FAILURE();
-        // Pressing it must not need a daemon to survive.
-        QMetaObject::invokeMethod(button, "clicked");
-        QCoreApplication::processEvents();
         return EXIT_SUCCESS;
     }
 
@@ -7285,7 +7280,6 @@ QtObject {
             QStringLiteral("conversationDeleteDialog"),
             QStringLiteral("pairingAccountSwitcher"),
             QStringLiteral("pairingBackButton"),
-            QStringLiteral("navigationUpdateButton"),
             QStringLiteral("navigationMediaButton"),
             QStringLiteral("mediaLibraryPane"),
             QStringLiteral("mediaLibraryList"),
@@ -7444,5 +7438,7 @@ QtObject {
                 activate();
         }
     });
+    if (!automatedRun)
+        retirement.start();
     return app.exec();
 }

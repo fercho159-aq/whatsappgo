@@ -30,3 +30,8 @@ UninstallPlan planUninstall();
 // removes what it listed. keepAccounts spares the accounts and their history -
 // everything else still goes. Returns the process exit code.
 int runUninstall(const UninstallPlan &plan, bool assumeYes, bool keepAccounts);
+
+// uninstallAfterExit finishes what the window's own uninstall button started:
+// it waits for that window to close, removes everything, moves the program to
+// the trash where it can, and says how it went.
+int uninstallAfterExit();

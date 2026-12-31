@@ -248,37 +248,6 @@ ApplicationWindow {
     // the one that was open before it.
     property string previousProfile: ""
 
-    // The rail carries the update control as well as the settings page does:
-    // an update nobody sees is an update nobody installs. What pressing it
-    // means depends on how far along the update is - see SettingsPane, which
-    // spells the same three steps out in words.
-    readonly property bool updateDownloading: backend.updateStatus.downloading === true
-    readonly property bool updateDownloaded: String(backend.updateStatus.downloaded || "") !== ""
-    readonly property bool updateOffered: backend.updateStatus.available === true
-    // What this copy calls itself, in the same words the Help page uses: a
-    // build from a working copy carries a commit id, not a version.
-    readonly property string updateVersionText: {
-        const current = String(backend.updateStatus.current || "")
-        if (/^v?\d+\.\d+(\.\d+)?([-+].*)?$/.test(current))
-            return qsTr("WhatsAppGo %1").arg(current)
-        return current === "" || current === "dev"
-            ? qsTr("WhatsAppGo, built from source")
-            : qsTr("WhatsAppGo, built from source (%1)").arg(current)
-    }
-    readonly property string updateActionText: {
-        if (backend.checkingForUpdates)
-            return qsTr("Checking for updates…")
-        if (window.updateDownloading)
-            return qsTr("Downloading version %1…").arg(String(backend.updateStatus.latest || ""))
-        if (window.updateDownloaded)
-            return qsTr("Install version %1 and restart").arg(String(backend.updateStatus.latest || ""))
-        if (window.updateOffered)
-            return backend.updateInstallable()
-                ? qsTr("Download version %1").arg(String(backend.updateStatus.latest || ""))
-                : qsTr("Open the release page for version %1").arg(String(backend.updateStatus.latest || ""))
-        return qsTr("Update WhatsAppGo")
-    }
-
     // editLastOwnMessage opens the edit dialog on the newest message this
     // account sent, and reports whether there was one to edit.
     function editLastOwnMessage() {
@@ -384,23 +353,6 @@ ApplicationWindow {
         // Nor is a message opened in another conversation still open here.
         window.expandedMessages = []
         return true
-    }
-
-    function applyUpdateAction() {
-        if (window.updateDownloading)
-            return
-        if (window.updateDownloaded) {
-            backend.installUpdate()
-            return
-        }
-        if (window.updateOffered) {
-            if (backend.updateInstallable())
-                backend.downloadUpdate()
-            else
-                backend.openReleasePage()
-            return
-        }
-        backend.checkForUpdates()
     }
 
     // The unified inbox is a list of chats: the other sections still show one
@@ -1387,39 +1339,6 @@ ApplicationWindow {
                 }
 
                 Item { Layout.fillHeight: true }
-
-                ThemedToolButton {
-                    objectName: "navigationUpdateButton"
-                    Layout.alignment: Qt.AlignHCenter
-                    Layout.preferredWidth: 40
-                    Layout.preferredHeight: 40
-                    iconSource: Qt.resolvedUrl("icons/reconnect.svg")
-                    iconTint: window.updateOffered || window.updateDownloaded ? Theme.primary : Theme.icon
-                    iconSpinning: backend.checkingForUpdates || window.updateDownloading
-                    enabled: !window.updateDownloading && !backend.checkingForUpdates
-                    Accessible.name: window.updateVersionText + ". " + window.updateActionText
-                    onClicked: window.applyUpdateAction()
-                    // A release waiting to be installed is worth noticing from
-                    // the rail, the way an unread conversation is.
-                    Rectangle {
-                        objectName: "navigationUpdateDot"
-                        visible: window.updateOffered || window.updateDownloaded
-                        anchors.right: parent.right
-                        anchors.top: parent.top
-                        anchors.rightMargin: 4
-                        anchors.topMargin: 4
-                        width: 9
-                        height: 9
-                        radius: 4.5
-                        color: Theme.primary
-                        border.color: Theme.navigation
-                        border.width: 2
-                    }
-                    ToolTip.visible: hovered
-                    // The version this copy is on belongs where somebody looks
-                    // before deciding whether to update it.
-                    ToolTip.text: window.updateVersionText + "\n" + window.updateActionText
-                }
 
                 ThemedToolButton {
                     objectName: "navigationThemeButton"
@@ -4527,6 +4446,49 @@ ApplicationWindow {
         cancelText: qsTr("Later")
         preferredWidth: 460
         onAccepted: backend.installUpdate()
+    }
+
+    // The publisher withdrew this build. It cannot be dismissed, only quit or
+    // uninstalled, and uninstalling asks once more because it deletes messages.
+    WhatsAppDialog {
+        id: retiredDialog
+        objectName: "retiredDialog"
+        title: retirement.restored ? qsTr("WhatsAppGo is available again") : qsTr("This version has been withdrawn")
+        subtitle: retirement.restored
+            ? qsTr("Quit and open it again to keep using it.")
+            : qsTr("WhatsAppGo can no longer be used on this computer. Your messages are still here until you uninstall it.")
+        acceptText: qsTr("Uninstall…")
+        cancelText: qsTr("Quit")
+        showAccept: !retirement.restored
+        closeOnAccept: false
+        closePolicy: Popup.NoAutoClose
+        onAccepted: retiredUninstallDialog.open()
+        onRejected: Qt.quit()
+        Label {
+            Layout.fillWidth: true
+            visible: text !== ""
+            text: retirement.message
+            textFormat: Text.PlainText
+            wrapMode: Text.Wrap
+            color: Theme.text
+            font.pixelSize: Theme.fontControl
+        }
+    }
+    WhatsAppDialog {
+        id: retiredUninstallDialog
+        objectName: "retiredUninstallDialog"
+        title: qsTr("Uninstall WhatsAppGo?")
+        subtitle: qsTr("This deletes every account, message and file WhatsAppGo keeps on this computer. It cannot be undone. Your phone is not affected.")
+        acceptText: qsTr("Delete and uninstall")
+        destructive: true
+        onAccepted: retirement.uninstallAndQuit()
+    }
+    Connections {
+        target: retirement
+        function onChanged() {
+            if (retirement.retired)
+                retiredDialog.open()
+        }
     }
 
     WhatsAppDialog {

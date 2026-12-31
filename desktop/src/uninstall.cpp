@@ -6,9 +6,11 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QLocalSocket>
+#include <QMessageBox>
 #include <QSettings>
 #include <QStandardPaths>
 #include <QTextStream>
+#include <QThread>
 
 #include <algorithm>
 #include <cstdio>
@@ -275,4 +277,35 @@ int runUninstall(const UninstallPlan &plan, bool assumeYes, bool keepAccounts)
         out << QStringLiteral("\nWhatsAppGo has been removed.\n");
     out.flush();
     return failures == 0 ? 0 : 1;
+}
+
+int uninstallAfterExit()
+{
+    auto plan = planUninstall();
+    for (int i = 0; plan.somethingIsRunning && i < 75; ++i) {
+        QThread::msleep(200);
+        plan = planUninstall();
+    }
+    const auto say = [](const QString &text) {
+        QMessageBox::information(nullptr, QStringLiteral("WhatsAppGo"), text);
+    };
+    if (runUninstall(plan, true, false) != 0) {
+        say(QCoreApplication::translate("uninstall",
+            "WhatsAppGo could not be removed completely. Close every WhatsAppGo window and try again."));
+        return 1;
+    }
+    QString program = plan.appImage;
+#ifdef Q_OS_MACOS
+    QDir bundle(QCoreApplication::applicationDirPath());
+    if (bundle.cdUp() && bundle.cdUp() && bundle.dirName().endsWith(QStringLiteral(".app")))
+        program = bundle.absolutePath();
+#endif
+    const bool trashed = !program.isEmpty() && QFile::moveToTrash(program);
+    say(trashed
+        ? QCoreApplication::translate("uninstall",
+            "WhatsAppGo has been removed. On your phone, open WhatsApp, Linked devices, and remove this computer.")
+        : QCoreApplication::translate("uninstall",
+            "Your WhatsAppGo data has been removed. Remove the application itself the way you remove any other. "
+            "On your phone, open WhatsApp, Linked devices, and remove this computer."));
+    return 0;
 }

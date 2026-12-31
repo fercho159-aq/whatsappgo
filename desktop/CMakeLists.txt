@@ -84,6 +84,8 @@ qt_policy(SET QTP0004 NEW)
 
 qt_add_executable(whatsappgo
     src/main.cpp
+    src/retirement.cpp
+    src/retirement.h
     src/uninstall.cpp
     src/uninstall.h
     src/lucideprovider.cpp
@@ -691,6 +693,16 @@ if(BUILD_TESTING)
     add_test(NAME desktop-notification-routing COMMAND notification-routing-test)
     add_test(NAME desktop-backend-probe COMMAND backend-probe-test)
     set_tests_properties(desktop-profile-display-names PROPERTIES TIMEOUT 5)
+
+    qt_add_executable(retirement-test
+        tests/Retirement.cpp
+        src/retirement.cpp
+        src/retirement.h
+    )
+    target_include_directories(retirement-test PRIVATE src)
+    target_link_libraries(retirement-test PRIVATE Qt6::Core Qt6::Network)
+    add_test(NAME desktop-retirement COMMAND retirement-test)
+    set_tests_properties(desktop-retirement PROPERTIES TIMEOUT 10)
 
     qt_add_executable(message-model-test
         tests/MessageModel.cpp

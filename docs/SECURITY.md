@@ -150,6 +150,16 @@ quiet alert is not proof of compromise or identity verification. Verify contact
 security codes in the official app. Default message timers do not change the
 local-history retention policy described above.
 
+## Withdrawn builds
+
+At startup and every half hour the desktop requests one small public file from
+`raw.githubusercontent.com`, which shows GitHub this computer's IP address and
+sends nothing else. If the file says the build is retired, the app stops its
+background services and shows a notice that can only quit or uninstall. The
+last answer is remembered, so being offline does not lift it. The file can
+never delete anything: uninstalling takes the reader's own confirmation.
+Whoever controls that GitHub account can lock every installed copy.
+
 ## GIF provider credentials
 
 Inline animated stickers accept only local WebP originals, at most 1 MiB,

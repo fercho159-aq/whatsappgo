@@ -536,6 +536,8 @@ void RpcClient::leaveRetiredProfile()
 
 void RpcClient::startBackendForProfile(const QString &profile)
 {
+    if (m_shuttingDown)
+        return;
     // A removed account must never get its daemon back. Its monitor and socket
     // both keep reporting the missing server for a moment after removal, and
     // answering them would recreate the data that was just deleted.

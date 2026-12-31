@@ -3842,6 +3842,42 @@
         <source>Add a caption</source>
         <translation>Agregar un pie de foto</translation>
     </message>
+    <message>
+        <source>This version has been withdrawn</source>
+        <translation>Esta versión fue retirada</translation>
+    </message>
+    <message>
+        <source>WhatsAppGo is available again</source>
+        <translation>WhatsAppGo vuelve a estar disponible</translation>
+    </message>
+    <message>
+        <source>Quit and open it again to keep using it.</source>
+        <translation>Ciérrala y vuelve a abrirla para seguir usándola.</translation>
+    </message>
+    <message>
+        <source>WhatsAppGo can no longer be used on this computer. Your messages are still here until you uninstall it.</source>
+        <translation>WhatsAppGo ya no se puede usar en esta computadora. Tus mensajes siguen aquí hasta que la desinstales.</translation>
+    </message>
+    <message>
+        <source>Uninstall…</source>
+        <translation>Desinstalar…</translation>
+    </message>
+    <message>
+        <source>Uninstall WhatsAppGo?</source>
+        <translation>¿Desinstalar WhatsAppGo?</translation>
+    </message>
+    <message>
+        <source>This deletes every account, message and file WhatsAppGo keeps on this computer. It cannot be undone. Your phone is not affected.</source>
+        <translation>Se borran todas las cuentas, mensajes y archivos que WhatsAppGo guarda en esta computadora. No se puede deshacer. Tu teléfono no se ve afectado.</translation>
+    </message>
+    <message>
+        <source>Delete and uninstall</source>
+        <translation>Borrar y desinstalar</translation>
+    </message>
+    <message>
+        <source>Quit</source>
+        <translation>Salir</translation>
+    </message>
 </context>
 <context>
     <name>MediaLibraryPane</name>
@@ -6572,6 +6608,21 @@
     <message>
         <source>This platform has no automatic install; the release page has the download.</source>
         <translation>Esta plataforma no tiene instalación automática; la descarga está en la página de versiones.</translation>
+    </message>
+</context>
+<context>
+    <name>uninstall</name>
+    <message>
+        <source>WhatsAppGo could not be removed completely. Close every WhatsAppGo window and try again.</source>
+        <translation>WhatsAppGo no se pudo eliminar por completo. Cierra todas sus ventanas e inténtalo de nuevo.</translation>
+    </message>
+    <message>
+        <source>WhatsAppGo has been removed. On your phone, open WhatsApp, Linked devices, and remove this computer.</source>
+        <translation>WhatsAppGo se eliminó. En tu teléfono, abre WhatsApp, Dispositivos vinculados, y quita esta computadora.</translation>
+    </message>
+    <message>
+        <source>Your WhatsAppGo data has been removed. Remove the application itself the way you remove any other. On your phone, open WhatsApp, Linked devices, and remove this computer.</source>
+        <translation>Se eliminaron tus datos de WhatsAppGo. Quita la aplicación como cualquier otra. En tu teléfono, abre WhatsApp, Dispositivos vinculados, y quita esta computadora.</translation>
     </message>
 </context>
 </TS>

@@ -461,6 +461,9 @@ and reporting remain explicitly unsupported rather than fabricated controls.
 
 ## Updates
 
+This build does not wire the update check up in `cmd/whatsappd`, and has no
+controls for it; what follows describes the code that remains.
+
 The daemon asks GitHub for the newest published release every three hours and
 publishes `update.available` when the version on offer changes. A draft or a
 pre-release is not an answer: the release workflow publishes a draft first, and

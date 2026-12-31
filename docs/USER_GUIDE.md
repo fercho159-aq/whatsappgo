@@ -739,7 +739,7 @@ images are excluded; avatar previews never offer message actions.
 
 ## Appearance
 
-Click the moon/sun icon directly below the update icon in the navigation rail
+Click the moon/sun icon in the navigation rail
 to switch between light and dark mode. Your choice is remembered after restart.
 Choose **System**, **Light**, or **Dark** from **Settings → Chats → Appearance**.
 Drag the line beside the chat list to make the list wider or narrower. The
@@ -890,20 +890,8 @@ of that row moves the window. ⌃⌘F enters and leaves full screen.
 
 ## Updating
 
-A packaged build looks for a newer release every three hours and on the first
-start of the day, and asks once when it finds one. The circular arrow in the
-left-hand rail checks now; its tooltip names the version this copy is running,
-and a dot appears on it while an update is waiting. **Settings -> Help** has the
-same button.
-
-Accepting an update downloads the file, checks it against the checksums the
-release publishes, and installs it: on Linux the AppImage replaces itself and
-the window reopens, on Windows the installer takes over, and on macOS the disk
-image opens for you to drag across.
-
-A build made from source reports itself as built from source and is never
-offered an update, because a working copy is not behind anything. `git pull` is
-the update there.
+This build does not look for updates. Its publisher hands out new versions:
+close WhatsAppGo and replace the old copy with the new one.
 
 ## Reporting a problem
 

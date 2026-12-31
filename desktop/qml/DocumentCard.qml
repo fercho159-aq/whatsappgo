@@ -28,6 +28,8 @@ AbstractButton {
     readonly property bool outgoing: Boolean(message.from_me)
     readonly property bool downloading: backend.documentDownloads.indexOf(
         String(message.chat_jid || "") + "/" + String(message.id || "")) >= 0
+    // Quick Look shows it on macOS; elsewhere a click still downloads.
+    readonly property bool previewable: fileType === "PDF" && Qt.platform.os === "osx"
     readonly property color badgeColor: fileType === "PDF" ? Theme.documentPdf : Theme.attachmentDocument
 
     implicitWidth: 328
@@ -38,15 +40,16 @@ AbstractButton {
     bottomPadding: 12
     hoverEnabled: true
     focusPolicy: Qt.StrongFocus
-    Accessible.name: qsTr("Download %1").arg(fileName)
+    Accessible.name: (previewable ? qsTr("Open %1") : qsTr("Download %1")).arg(fileName)
     Accessible.description: downloading ? qsTr("Downloading…") : fileType + (fileSize ? " · " + fileSize : "")
     onClicked: {
-        if (!downloading)
-            backend.downloadDocument(message)
+        if (downloading) return
+        if (previewable) backend.previewDocument(message)
+        else backend.downloadDocument(message)
     }
     ToolTip.visible: hovered || activeFocus
     ToolTip.delay: 650
-    ToolTip.text: fileName + "\n" + (downloading ? qsTr("Downloading…") : qsTr("Download to Downloads"))
+    ToolTip.text: fileName + "\n" + (downloading ? qsTr("Downloading…") : previewable ? qsTr("Open") : qsTr("Download to Downloads"))
     HoverHandler { cursorShape: Qt.PointingHandCursor }
 
     background: Rectangle {
@@ -131,6 +134,19 @@ AbstractButton {
                 font.pixelSize: Theme.fontMeta
                 elide: Text.ElideRight
             }
+        }
+        ThemedToolButton {
+            objectName: "documentDownload"
+            Layout.preferredWidth: 32
+            Layout.preferredHeight: 32
+            visible: root.previewable
+            enabled: !root.downloading
+            iconSource: Qt.resolvedUrl("icons/download.svg")
+            iconTint: root.outgoing ? Theme.outgoingText : Theme.text
+            Accessible.name: qsTr("Download to Downloads")
+            ToolTip.visible: hovered
+            ToolTip.text: Accessible.name
+            onClicked: backend.downloadDocument(root.message)
         }
     }
 }

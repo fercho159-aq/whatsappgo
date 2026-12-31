@@ -1135,6 +1135,9 @@ int main(int argc, char *argv[])
 #if defined(Q_OS_MACOS) && QT_VERSION >= QT_VERSION_CHECK(6, 9, 0)
         hideMacWindowTitle(applicationWindow);
 #endif
+#ifdef Q_OS_MACOS
+        QObject::connect(&backend, &RpcClient::documentPreviewReady, applicationWindow, &previewMacFile);
+#endif
     }
 
     // Built for every interactive run, but never for the offscreen test
@@ -5016,6 +5019,31 @@ QtObject {
         auto *documentAction = qobject_cast<QQuickItem *>(documentDelegate->findChild<QObject *>(QStringLiteral("mediaAction")));
         require(documentAction != nullptr && documentAction->isVisible(),
                 QStringLiteral("document download action is missing"));
+#ifdef Q_OS_MACOS
+        // A PDF already on this computer opens in the application, and only
+        // its button puts a copy in Downloads.
+        QTemporaryDir pdfDirectory;
+        const auto pdfPath = pdfDirectory.filePath(QStringLiteral("report.pdf"));
+        QFile pdf(pdfPath);
+        require(pdf.open(QIODevice::WriteOnly) && pdf.write("%PDF-1.4") > 0, QStringLiteral("the PDF fixture could not be written"));
+        pdf.close();
+        auto cachedPdf = document;
+        cachedPdf.insert(QStringLiteral("chat_jid"), QStringLiteral("123@s.whatsapp.net"));
+        cachedPdf.insert(QStringLiteral("media_path"), pdfPath);
+        std::unique_ptr<QObject> pdfDelegate(component.createWithInitialProperties({
+            {QStringLiteral("width"), paneWidth},
+            {QStringLiteral("modelData"), cachedPdf},
+        }));
+        auto *pdfCard = pdfDelegate ? pdfDelegate->findChild<QObject *>(QStringLiteral("mediaAction")) : nullptr;
+        auto *pdfDownload = pdfDelegate ? pdfDelegate->findChild<QQuickItem *>(QStringLiteral("documentDownload")) : nullptr;
+        QStringList previewed;
+        QObject::connect(&backend, &RpcClient::documentPreviewReady, &app,
+                         [&previewed](const QString &path, const QString &title) { previewed << path << title; });
+        require(pdfCard != nullptr && QMetaObject::invokeMethod(pdfCard, "click")
+                    && previewed == QStringList{pdfPath, QStringLiteral("report.pdf")} && backend.documentDownloads().isEmpty(),
+                QStringLiteral("a PDF did not open in the application"));
+        require(pdfDownload != nullptr && pdfDownload->isVisible(), QStringLiteral("a PDF offers no download"));
+#endif
         QFile::remove(thumbnailPath);
         return passed ? EXIT_SUCCESS : EXIT_FAILURE;
     }

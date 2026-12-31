@@ -443,6 +443,9 @@ the saved path. Cached files can be saved while offline; missing files must
 first be downloaded or recovered by the linked device. The shared-content
 drawer retains its separate open-in-application action.
 
+On macOS, clicking a PDF card shows it in Quick Look over the conversation, and
+the arrow on the card saves it to **Downloads**. Space or Escape closes it.
+
 Photos, videos, and stickers appear as pictures as soon as the conversation
 loads. WhatsApp sends a small preview inside the message itself, so the image
 is visible before the full file is fetched. **Download** on the preview gets the

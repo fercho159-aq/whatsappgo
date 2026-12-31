@@ -399,7 +399,7 @@ if(APPLE)
     enable_language(OBJCXX)
     target_sources(whatsappgo PRIVATE src/macnotifier.h src/macnotifier.mm src/macwindow.h src/macwindow.mm)
     set_source_files_properties(src/macnotifier.mm src/macwindow.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc;-std=c++20")
-    target_link_libraries(whatsappgo PRIVATE "-framework AppKit" "-framework Foundation")
+    target_link_libraries(whatsappgo PRIVATE "-framework AppKit" "-framework Foundation" "-framework Quartz")
     # Without this the Dock and Finder show a blank icon while it is closed.
     target_sources(whatsappgo PRIVATE ../packaging/macos/whatsappgo.icns)
     set_source_files_properties(../packaging/macos/whatsappgo.icns PROPERTIES MACOSX_PACKAGE_LOCATION Resources)

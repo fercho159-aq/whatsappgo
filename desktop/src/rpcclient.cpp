@@ -4795,6 +4795,11 @@ void RpcClient::downloadDocument(const QVariantMap &requested)
     downloadAttachment(requested, QStringLiteral("document"));
 }
 
+void RpcClient::previewDocument(const QVariantMap &requested)
+{
+    downloadAttachment(requested, QStringLiteral("document"), {}, true);
+}
+
 void RpcClient::downloadPhoto(const QVariantMap &requested)
 {
     downloadAttachment(requested, QStringLiteral("image"));
@@ -4805,7 +4810,7 @@ void RpcClient::downloadVideo(const QVariantMap &requested)
     downloadAttachment(requested, QStringLiteral("video"));
 }
 
-void RpcClient::downloadAttachment(const QVariantMap &requested, const QString &expectedKind, std::function<void(bool)> finished)
+void RpcClient::downloadAttachment(const QVariantMap &requested, const QString &expectedKind, std::function<void(bool)> finished, bool preview)
 {
     const auto id = requested.value(QStringLiteral("id")).toString();
     const auto chat = requested.value(QStringLiteral("chat_jid")).toString();
@@ -4823,11 +4828,18 @@ void RpcClient::downloadAttachment(const QVariantMap &requested, const QString &
     m_documentDownloads.insert(key);
     emit documentDownloadsChanged();
 
-    const auto save = [this, key, profile, finished](const QVariantMap &message) {
+    const auto save = [this, key, profile, finished, preview](const QVariantMap &message) {
         const auto path = message.value(QStringLiteral("media_path")).toString();
         auto name = message.value(QStringLiteral("media_name")).toString();
         if (name.isEmpty())
             name = QFileInfo(path).fileName();
+        if (preview) {
+            m_documentDownloads.remove(key);
+            emit documentDownloadsChanged();
+            emit documentPreviewReady(path, name);
+            if (finished) finished(true);
+            return;
+        }
         const auto directory = QStandardPaths::writableLocation(QStandardPaths::DownloadLocation);
         // Disk copying must not block scrolling or typing, even for a large
         // document. The watcher delivers completion safely on our UI thread.

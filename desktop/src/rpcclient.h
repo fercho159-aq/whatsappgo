@@ -420,6 +420,8 @@ public:
     void fetchMissingStickerMedia(quint64 generation, quint64 session);
     // Save a document to Downloads without launching an external application.
     Q_INVOKABLE void downloadDocument(const QVariantMap &message);
+    // Fetches the document if needed and shows it, without a copy in Downloads.
+    Q_INVOKABLE void previewDocument(const QVariantMap &message);
     Q_INVOKABLE void downloadPhoto(const QVariantMap &message);
     Q_INVOKABLE void downloadVideo(const QVariantMap &message);
     QStringList documentDownloads() const;
@@ -550,6 +552,7 @@ signals:
     // neither when WhatsApp sent no picture.
     void chatAvatarFetched(const QString &jid, const QString &path, const QString &error);
     void documentDownloadsChanged();
+    void documentPreviewReady(const QString &path, const QString &title);
     void stickersChanged();
     void expressionSendFinished(const QString &token, bool success);
     void shareContactsReady(const QString &token, const QVariantList &contacts, const QString &error);
@@ -557,7 +560,7 @@ signals:
     void localSettingsChanged();
 
 private:
-    void downloadAttachment(const QVariantMap &message, const QString &expectedKind, std::function<void(bool)> finished = {});
+    void downloadAttachment(const QVariantMap &message, const QString &expectedKind, std::function<void(bool)> finished = {}, bool preview = false);
     void runNextMediaSelection(quint64 generation);
     QVariantMap resolveMediaSelectionItem(const QVariantMap &identity) const;
     void sendExpressionRequest(const QString &method, QJsonObject params, const QString &token, const QString &profile, const QString &chatJid, const QString &replyTo);
